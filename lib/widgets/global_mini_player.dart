@@ -30,10 +30,6 @@ class GlobalMiniPlayer extends StatelessWidget {
             final maxMs = duration.inMilliseconds > 0
                 ? duration.inMilliseconds.toDouble()
                 : 1.0;
-            final currentMs = position.inMilliseconds
-                .clamp(0, maxMs.toInt())
-                .toDouble();
-
             return Material(
               color: Theme.of(context).colorScheme.surface,
               elevation: 1,
