@@ -98,15 +98,15 @@ class StatisticsScreenState extends State<StatisticsScreen> {
             Text('Топ пользователей по количеству сообщений', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             _topUsers(users),
-            if (users.length > 3) ...[
+            if (users.length > 5) ...[
               const SizedBox(height: 8),
               Center(
                 child: TextButton.icon(
                   onPressed: () => setState(() {
-                    _topUsersLimit = _topUsersLimit == 10 ? 3 : 10;
+                    _topUsersLimit = _topUsersLimit == 10 ? 5 : 10;
                   }),
                   icon: Icon(_topUsersLimit == 10 ? Icons.expand_less_rounded : Icons.expand_more_rounded),
-                  label: Text(_topUsersLimit == 10 ? 'Свернуть до 3' : 'Показать до 10'),
+                  label: Text(_topUsersLimit == 10 ? 'Свернуть до 5' : 'Показать до 10'),
                 ),
               ),
             ],
