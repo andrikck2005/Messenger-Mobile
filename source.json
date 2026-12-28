@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.25",
-      "versionDate": "2026-12-26T13:49:29Z",
-      "versionDescription": "Обновление Messenger 1.1.25 (build 28): fix: use supported Android camera intent",
+      "version": "1.1.26",
+      "versionDate": "2026-12-28T15:41:55Z",
+      "versionDescription": "Обновление Messenger 1.1.26 (build 29): fix: stop inline recording after camera startup",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 12730603,
+      "size": 12714998,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
