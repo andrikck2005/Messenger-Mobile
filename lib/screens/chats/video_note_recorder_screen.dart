@@ -1227,39 +1227,50 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
     final live = _liveElapsed;
 
     if (widget.embedded) {
-      final screenLight = _screenLightOn && _isFront && !_previewMode;
-      return Material(
-        color: Colors.transparent,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Row(
+      return IgnorePointer(
+        // Gestures are handled by the chat composer while recording.
+        ignoring: !_previewMode,
+        child: Material(
+          color: Colors.black,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              SizedBox(
-                width: 82,
-                height: 82,
-                child: _buildCircle(circle: 72, fg: Colors.white, accent: accent, onAccent: onAccent, screenLight: screenLight, live: _liveElapsed),
+              IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: screenLight ? 1 : 0,
+                  duration: const Duration(milliseconds: 220),
+                  child: const ColoredBox(color: Color(0xFFF7F9FC)),
+                ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
+              SafeArea(
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildStatusPill(accent, _liveElapsed),
-                    const SizedBox(height: 8),
-                    if (_previewMode)
-                      Wrap(spacing: 8, children: [
-                        TextButton(onPressed: _finishing ? null : _sendFromPreview, child: const Text('Отправить')),
-                        TextButton(onPressed: _finishing ? null : _resumeFromPreview, child: const Text('Продолжить')),
-                        TextButton(onPressed: _finishing ? null : _cancelAndClose, child: const Text('Удалить')),
-                      ])
-                    else
-                      Row(children: [
-                        IconButton(tooltip: 'Переключить камеру', onPressed: _cameras.length > 1 && !_switchingCamera && !_recording ? _switchCamera : null, icon: const Icon(Icons.cameraswitch_rounded)),
-                        IconButton(tooltip: 'Вспышка', onPressed: !_isFront && !_recording ? _toggleTorchOrLight : null, icon: Icon(_torchOn ? Icons.flash_on_rounded : Icons.flash_off_rounded)),
-                        if (_starting || _stopping || _finishing) const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-                        if (_error != null) IconButton(onPressed: _loadCameras, icon: const Icon(Icons.refresh_rounded)),
-                      ]),
+                    _buildTopBar(fg, accent, screenLight),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            _buildStatusPill(accent, live),
+                            const SizedBox(height: 18),
+                            _buildCircle(
+                              circle: circle,
+                              fg: fg,
+                              accent: accent,
+                              onAccent: onAccent,
+                              screenLight: screenLight,
+                              live: live,
+                            ),
+                            const SizedBox(height: 18),
+                            _buildHint(screenLight),
+                          ],
+                        ),
+                      ),
+                    ),
+                    _previewMode
+                        ? _buildPreviewControls(accent, onAccent)
+                        : _buildRecordControls(accent, onAccent, screenLight),
                   ],
                 ),
               ),
@@ -1926,6 +1937,7 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
         !_preparingPreview &&
         !_previewMode &&
         !_starting &&
+        !_recording &&
         controller != null &&
         controller.value.isInitialized;
     final busy = _starting || _stopping || _preparingPreview || _finishing;
@@ -1978,37 +1990,41 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
       child: Row(
         children: [
-          SizedBox(
-            width: 56,
-            height: 56,
-            child: Center(
-              child: _GlassRoundButton(
-                icon: Icons.cameraswitch_rounded,
-                tooltip: 'Переключить камеру',
-                size: 52,
-                turns: _switchingCamera ? 0.5 : 0.0,
-                onTap: canSwitch ? _switchCamera : null,
+          if (!widget.embedded)
+            SizedBox(
+              width: 56,
+              height: 56,
+              child: Center(
+                child: _GlassRoundButton(
+                  icon: Icons.cameraswitch_rounded,
+                  tooltip: 'Переключить камеру',
+                  size: 52,
+                  turns: _switchingCamera ? 0.5 : 0.0,
+                  onTap: canSwitch ? _switchCamera : null,
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SizedBox(width: 56, height: 56),
           Expanded(
             child: Center(
-              child: _RecordButton(
-                enabled: !_recordDisabled && !_closing,
-                recording: _recording,
-                busy: busy,
-                locked: _locked,
-                cancelArmed: _cancelArmed,
-                foreground: screenLight
-                    ? const Color(0xFF12161D)
-                    : Colors.white,
-                screenLight: screenLight,
-                onPointerDown: _onRecordPointerDown,
-                onPointerMove: _onRecordPointerMove,
-                onPointerUp: _onRecordPointerUp,
-                onPointerCancel: _onRecordPointerCancel,
-              ),
-            ),
+              child: widget.embedded
+                  ? const SizedBox(width: 92, height: 92)
+                  : _RecordButton(
+                      enabled: !_recordDisabled && !_closing,
+                      recording: _recording,
+                      busy: busy,
+                      locked: _locked,
+                      cancelArmed: _cancelArmed,
+                      foreground: screenLight
+                          ? const Color(0xFF12161D)
+                          : Colors.white,
+                      screenLight: screenLight,
+                      onPointerDown: _onRecordPointerDown,
+                      onPointerMove: _onRecordPointerMove,
+                      onPointerUp: _onRecordPointerUp,
+                      onPointerCancel: _onRecordPointerCancel,
+                    ),
           ),
           SizedBox(width: 56, height: 56, child: Center(child: rightSlot)),
         ],

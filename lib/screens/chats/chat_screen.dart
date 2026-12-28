@@ -2677,13 +2677,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 onClear: _clearAttachments,
               ),
             if (_recording) _buildVoiceRecordingBar(),
-            if (_videoNoteMode)
-              VideoNoteRecorderScreen(
-                key: _videoNoteRecorderKey,
-                embedded: true,
-                onResult: _handleEmbeddedVideoNote,
-                onCancelled: () { if (mounted) setState(() { _videoNoteMode = false; _videoNoteLocked = false; }); },
-              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 6, 8, 8),
               child: Row(
@@ -2897,12 +2890,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       appBar: _selectionMode
           ? _buildSelectionAppBar()
           : _buildChatAppBar(appState),
-      body: Column(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          ?banner,
-          if (!_selectionMode) _buildPinnedBar(),
-          Expanded(child: _buildMessagesArea(wallpaper)),
-          if (!_selectionMode) _buildComposer(),
+          Column(
+            children: [
+              ?banner,
+              if (!_selectionMode) _buildPinnedBar(),
+              Expanded(child: _buildMessagesArea(wallpaper)),
+              if (!_selectionMode) _buildComposer(),
+            ],
+          ),
+          if (!_selectionMode && _videoNoteMode)
+            Positioned.fill(
+              child: VideoNoteRecorderScreen(
+                key: _videoNoteRecorderKey,
+                embedded: true,
+                onResult: _handleEmbeddedVideoNote,
+                onCancelled: () {
+                  if (mounted) {
+                    setState(() {
+                      _videoNoteMode = false;
+                      _videoNoteLocked = false;
+                    });
+                  }
+                },
+              ),
+            ),
         ],
       ),
     );
