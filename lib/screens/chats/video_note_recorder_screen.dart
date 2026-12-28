@@ -93,6 +93,7 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
   bool _closing = false;
   bool _cancelPending = false;
   bool _stopAfterSwitch = false;
+  bool _stopAfterStart = false;
   bool _stopLimitAfterSwitch = false;
 
   Timer? _timer;
@@ -144,6 +145,10 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
     if (!widget.embedded) return;
     _pointerDown = false;
     _pointerDownAt = null;
+    if (_starting) {
+      _stopAfterStart = true;
+      return;
+    }
     if (_recording) await _stopAndSend();
   }
 
@@ -682,6 +687,10 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       _segmentStartedAt = DateTime.now();
     });
     _startTicker();
+    if (_stopAfterStart) {
+      _stopAfterStart = false;
+      unawaited(_stopAndSend());
+    }
   }
 
   void _startTicker() {
