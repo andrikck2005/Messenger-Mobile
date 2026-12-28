@@ -212,7 +212,19 @@ class _VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
 
     try {
       if (_cameras.isEmpty) {
-        _cameras = await availableCameras();
+        final available = await availableCameras();
+        // Keep only one primary camera for each direction. Some devices expose
+        // multiple physical lenses (ultra-wide/telephoto) as separate cameras.
+        final front = available.where(
+          (camera) => camera.lensDirection == CameraLensDirection.front,
+        );
+        final back = available.where(
+          (camera) => camera.lensDirection == CameraLensDirection.back,
+        );
+        _cameras = <CameraDescription>[
+          if (front.isNotEmpty) front.first,
+          if (back.isNotEmpty) back.first,
+        ];
       }
       if (_cameras.isEmpty) {
         throw CameraException('NoCamera', 'Камера не найдена');
@@ -298,16 +310,14 @@ class _VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
   }
 
   Future<void> _readZoomRange(CameraController controller) async {
-    var min = 1.0;
     var max = 1.0;
     try {
-      min = await controller.getMinZoomLevel();
       max = await controller.getMaxZoomLevel();
     } catch (_) {}
-    if (max < min) max = min;
-    _minZoom = min;
-    _maxZoom = max;
-    _zoomLevel = min;
+    // Start at standard 1x; additional zoom is controlled by the user gesture.
+    _minZoom = 1.0;
+    _maxZoom = max < _minZoom ? _minZoom : max;
+    _zoomLevel = 1.0;
   }
 
   Future<void> _switchCamera() async {
@@ -344,7 +354,7 @@ class _VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       } catch (_) {}
       await _readZoomRange(controller);
       try {
-        await controller.setZoomLevel(_minZoom);
+        await controller.setZoomLevel(1.0);
       } catch (_) {}
       if (!mounted) return;
       setState(() => _cameraIndex = next);
