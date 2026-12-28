@@ -108,6 +108,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _stopLockedVoiceOnPointerUp = false;
   bool _sendingVoice = false;
   bool _sendingVideoNote = false;
+  bool _videoNoteMode = false;
+  bool _videoNoteLocked = false;
+  bool _stopLockedVideoOnPointerUp = false;
+  double? _videoPointerStartY;
+  final GlobalKey<VideoNoteRecorderScreenState> _videoNoteRecorderKey = GlobalKey<VideoNoteRecorderScreenState>();
   double? _voicePointerStartY;
   DateTime? _recordStartedAt;
   Duration _recordElapsed = Duration.zero;
@@ -799,75 +804,99 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _onVoicePointerDown(PointerDownEvent event) {
     if (!_canPost || _editing != null || _attachments.isNotEmpty) return;
+    if (_videoNoteMode && _videoNoteLocked) {
+      _stopLockedVideoOnPointerUp = true;
+      return;
+    }
     if (_recording && _voiceLocked) {
       _stopLockedVoiceOnPointerUp = true;
       return;
     }
-    if (_recording ||
-        _recordStarting ||
-        _sendingVoice ||
-        _sendingVideoNote) {
-      return;
-    }
+    if (_recording || _recordStarting || _sendingVoice || _sendingVideoNote || _videoNoteRecorderKey.currentState?.isRecording == true) return;
     _recordHeld = true;
     _voicePointerStartY = event.position.dy;
+    _videoPointerStartY = event.position.dy;
     _voiceLocked = false;
+    _videoNoteLocked = false;
     _stopLockedVoiceOnPointerUp = false;
-    // Короткое нажатие открывает запись видеокружка, удержание — голосовую запись.
+    _stopLockedVideoOnPointerUp = false;
     _voiceHoldTimer?.cancel();
     _voiceHoldTimer = Timer(const Duration(milliseconds: 260), () {
       if (!_recordHeld || !mounted) return;
-      _startVoiceRecording();
+      if (_videoNoteMode) {
+        _inputFocus.unfocus();
+        unawaited(_videoNoteRecorderKey.currentState?.startEmbeddedRecording());
+      } else {
+        _startVoiceRecording();
+      }
     });
   }
 
   void _onVoicePointerMove(PointerMoveEvent event) {
+    if (_videoNoteMode) {
+      if (_videoNoteRecorderKey.currentState?.isRecording != true || _videoNoteLocked) return;
+      final startY = _videoPointerStartY;
+      if (startY != null && startY - event.position.dy >= 56) {
+        setState(() { _videoNoteLocked = true; _recordHeld = false; });
+        _videoPointerStartY = null;
+        _videoNoteRecorderKey.currentState?.lockEmbeddedRecording();
+      }
+      return;
+    }
     if (!_recording || _voiceLocked || _recordPaused) return;
     final startY = _voicePointerStartY;
     if (startY == null || startY - event.position.dy < 56) return;
-
-    setState(() {
-      _voiceLocked = true;
-      _recordHeld = false;
-    });
+    setState(() { _voiceLocked = true; _recordHeld = false; });
     _voicePointerStartY = null;
   }
 
   void _onVoicePointerUp(PointerUpEvent event) {
+    if (_stopLockedVideoOnPointerUp) {
+      _stopLockedVideoOnPointerUp = false;
+      _videoNoteLocked = false;
+      _videoNoteRecorderKey.currentState?.stopEmbeddedRecording();
+      return;
+    }
+    if (_videoNoteMode) {
+      _recordHeld = false;
+      _videoPointerStartY = null;
+      final pendingTap = _voiceHoldTimer?.isActive ?? false;
+      _voiceHoldTimer?.cancel();
+      _voiceHoldTimer = null;
+      if (_videoNoteRecorderKey.currentState?.isRecording == true) {
+        if (!_videoNoteLocked) _videoNoteRecorderKey.currentState?.stopEmbeddedRecording();
+        return;
+      }
+      if (pendingTap) {
+        setState(() => _videoNoteMode = false);
+      }
+      return;
+    }
     if (_stopLockedVoiceOnPointerUp) {
       _stopLockedVoiceOnPointerUp = false;
       _stopVoiceRecording(send: true);
       return;
     }
-
     _recordHeld = false;
     _voicePointerStartY = null;
     final pendingTap = _voiceHoldTimer?.isActive ?? false;
     _voiceHoldTimer?.cancel();
     _voiceHoldTimer = null;
-
-    if (_recording) {
-      if (_voiceLocked) return;
-      _stopVoiceRecording(send: true);
-      return;
-    }
-    if (_recordStarting) {
-      // Разрешение ещё запрашивается — запись отменится сама.
-      return;
-    }
-    if (pendingTap) {
-      _openVideoNoteRecorder();
-    }
+    if (_recording) { if (!_voiceLocked) _stopVoiceRecording(send: true); return; }
+    if (_recordStarting) return;
+    if (pendingTap) setState(() => _videoNoteMode = true);
   }
 
   void _onVoicePointerCancel(PointerCancelEvent event) {
     _recordHeld = false;
     _voicePointerStartY = null;
+    _videoPointerStartY = null;
     _voiceHoldTimer?.cancel();
     _voiceHoldTimer = null;
-    if (_recording && !_voiceLocked) {
-      _stopVoiceRecording(send: false);
+    if (_videoNoteMode && _videoNoteRecorderKey.currentState?.isRecording == true && !_videoNoteLocked) {
+      _videoNoteRecorderKey.currentState?.cancelEmbeddedRecording();
     }
+    if (_recording && !_voiceLocked) _stopVoiceRecording(send: false);
   }
 
   Future<void> _listenVoiceAmplitude() async {
@@ -1094,18 +1123,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _openVideoNoteRecorder() async {
-    if (!_canPost ||
-        _editing != null ||
-        _attachments.isNotEmpty ||
-        _sendingVideoNote) {
-      return;
-    }
-    _inputFocus.unfocus();
-    final result = await Navigator.of(context).push<VideoNoteResult>(
-      VideoNoteRecorderScreen.overlayRoute(),
-    );
-    if (result == null || !mounted) return;
+  Future<void> _handleEmbeddedVideoNote(VideoNoteResult result) async {
+    if (mounted) setState(() { _videoNoteMode = false; _videoNoteLocked = false; });
     await _sendVideoNote(result);
   }
 
@@ -2658,6 +2677,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 onClear: _clearAttachments,
               ),
             if (_recording) _buildVoiceRecordingBar(),
+            if (_videoNoteMode)
+              VideoNoteRecorderScreen(
+                key: _videoNoteRecorderKey,
+                embedded: true,
+                onResult: _handleEmbeddedVideoNote,
+                onCancelled: () { if (mounted) setState(() { _videoNoteMode = false; _videoNoteLocked = false; }); },
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 6, 8, 8),
               child: Row(
@@ -2712,18 +2738,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       onPointerCancel: _onVoicePointerCancel,
                       child: IconButton(
                         tooltip: _recording
-                            ? (_voiceLocked
-                                ? 'Нажмите, чтобы отправить'
-                                : 'Отпустите, чтобы отправить')
-                            : 'Удерживайте для голосового, нажмите для видео',
+                            ? (_voiceLocked ? 'Нажмите, чтобы отправить' : 'Отпустите, чтобы отправить')
+                            : (_videoNoteMode ? 'Режим видеосообщений · нажмите для микрофона' : 'Удерживайте для голосового, нажмите для видео'),
                         onPressed: () {},
                         icon: Icon(
                           _recording
-                              ? (_voiceLocked
-                                  ? Icons.send_rounded
-                                  : Icons.stop_rounded)
-                              : Icons.mic_rounded,
-                          color: _recording ? Colors.redAccent : subtle,
+                              ? (_voiceLocked ? Icons.send_rounded : Icons.stop_rounded)
+                              : (_videoNoteMode ? Icons.videocam_rounded : Icons.mic_rounded),
+                          color: _recording || (_videoNoteMode && (_videoNoteRecorderKey.currentState?.isRecording ?? false)) ? Colors.redAccent : subtle,
                         ),
                       ),
                     )

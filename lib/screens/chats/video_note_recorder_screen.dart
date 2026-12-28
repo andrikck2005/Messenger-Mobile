@@ -30,7 +30,11 @@ class VideoNoteRecorderScreen extends StatefulWidget {
   /// Максимальная длина кружка — минута, как в Telegram.
   static const int maxSeconds = 60;
 
-  const VideoNoteRecorderScreen({super.key});
+  final bool embedded;
+  final ValueChanged<VideoNoteResult>? onResult;
+  final VoidCallback? onCancelled;
+
+  const VideoNoteRecorderScreen({super.key, this.embedded = false, this.onResult, this.onCancelled});
 
   /// Прозрачный маршрут с плавным появлением и закрытием поверх чата.
   static Route<VideoNoteResult> overlayRoute() {
@@ -61,10 +65,10 @@ class VideoNoteRecorderScreen extends StatefulWidget {
 
   @override
   State<VideoNoteRecorderScreen> createState() =>
-      _VideoNoteRecorderScreenState();
+      VideoNoteRecorderScreenState();
 }
 
-class _VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
+class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
     with WidgetsBindingObserver {
   static const Duration _maxDuration = Duration(
     seconds: VideoNoteRecorderScreen.maxSeconds,
@@ -119,6 +123,50 @@ class _VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
   bool _handsFreeAfterStart = false;
   bool _cancelArmed = false;
   Offset _dragOffset = Offset.zero;
+
+  bool get isRecording => _recording || _starting;
+  bool get isLocked => _locked;
+  bool get isReady => !_recordDisabled;
+
+  Future<void> startEmbeddedRecording() async {
+    if (!widget.embedded || _recordDisabled) return;
+    _pointerDown = true;
+    _pointerDownAt = DateTime.now();
+    await _startRecording(handsFree: false);
+  }
+
+  void lockEmbeddedRecording() {
+    if (!widget.embedded || (!_recording && !_starting) || _locked) return;
+    _lockFromSwipe();
+  }
+
+  Future<void> stopEmbeddedRecording() async {
+    if (!widget.embedded) return;
+    _pointerDown = false;
+    _pointerDownAt = null;
+    if (_recording) await _stopAndSend();
+  }
+
+  Future<void> cancelEmbeddedRecording() async {
+    if (!widget.embedded) return;
+    await _cancelAndClose();
+  }
+
+  void _deliverResult(VideoNoteResult result) {
+    if (widget.embedded) {
+      widget.onResult?.call(result);
+    } else {
+      Navigator.of(context).pop(result);
+    }
+  }
+
+  void _deliverCancelled() {
+    if (widget.embedded) {
+      widget.onCancelled?.call();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
 
   @override
   void initState() {
@@ -797,9 +845,7 @@ class _VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       }
       final seconds = _secondsFrom(_accumulated);
       _closing = true;
-      Navigator.of(
-        context,
-      ).pop(VideoNoteResult(file: XFile(finalPath), durationSeconds: seconds));
+      _deliverResult(VideoNoteResult(file: XFile(finalPath), durationSeconds: seconds));
     } on VideoNoteConcatException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -978,9 +1024,7 @@ class _VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       }
       final seconds = _secondsFrom(_accumulated);
       _closing = true;
-      Navigator.of(
-        context,
-      ).pop(VideoNoteResult(file: XFile(finalPath), durationSeconds: seconds));
+      _deliverResult(VideoNoteResult(file: XFile(finalPath), durationSeconds: seconds));
     } on VideoNoteConcatException catch (error) {
       if (!mounted) return;
       setState(() => _finishing = false);
@@ -1037,7 +1081,7 @@ class _VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
     await _cleanupFiles();
     _accumulated = Duration.zero;
     if (!mounted) return;
-    Navigator.of(context).pop();
+    _deliverCancelled();
   }
 
   Future<void> _togglePreviewPlayback() async {
@@ -1172,6 +1216,49 @@ class _VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       math.min(screen.height * 0.40, 320.0),
     );
     final live = _liveElapsed;
+
+    if (widget.embedded) {
+      final screenLight = _screenLightOn && _isFront && !_previewMode;
+      return Material(
+        color: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 82,
+                height: 82,
+                child: _buildCircle(circle: 72, fg: Colors.white, accent: accent, onAccent: onAccent, screenLight: screenLight, live: _liveElapsed),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildStatusPill(accent, _liveElapsed),
+                    const SizedBox(height: 8),
+                    if (_previewMode)
+                      Wrap(spacing: 8, children: [
+                        TextButton(onPressed: _finishing ? null : _sendFromPreview, child: const Text('Отправить')),
+                        TextButton(onPressed: _finishing ? null : _resumeFromPreview, child: const Text('Продолжить')),
+                        TextButton(onPressed: _finishing ? null : _cancelAndClose, child: const Text('Удалить')),
+                      ])
+                    else
+                      Row(children: [
+                        IconButton(tooltip: 'Переключить камеру', onPressed: _cameras.length > 1 && !_switchingCamera && !_recording ? _switchCamera : null, icon: const Icon(Icons.cameraswitch_rounded)),
+                        IconButton(tooltip: 'Вспышка', onPressed: !_isFront && !_recording ? _toggleTorchOrLight : null, icon: Icon(_torchOn ? Icons.flash_on_rounded : Icons.flash_off_rounded)),
+                        if (_starting || _stopping || _finishing) const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                        if (_error != null) IconButton(onPressed: _loadCameras, icon: const Icon(Icons.refresh_rounded)),
+                      ]),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return PopScope(
       canPop: false,
