@@ -646,7 +646,7 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       });
       if (pendingCancel) {
         _closing = true;
-        Navigator.of(context).pop();
+        _deliverCancelled();
         return;
       }
       showAppSnack(context, 'Не удалось начать запись видео', error: true);
@@ -669,7 +669,7 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       await _cleanupFiles();
       if (!mounted) return;
       _closing = true;
-      Navigator.of(context).pop();
+      _deliverCancelled();
       return;
     }
 
