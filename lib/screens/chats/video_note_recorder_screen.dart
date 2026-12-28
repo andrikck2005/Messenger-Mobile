@@ -1937,7 +1937,6 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
         !_preparingPreview &&
         !_previewMode &&
         !_starting &&
-        !_recording &&
         controller != null &&
         controller.value.isInitialized;
     final busy = _starting || _stopping || _preparingPreview || _finishing;
@@ -1990,22 +1989,19 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
       child: Row(
         children: [
-          if (!widget.embedded)
-            SizedBox(
-              width: 56,
-              height: 56,
-              child: Center(
-                child: _GlassRoundButton(
-                  icon: Icons.cameraswitch_rounded,
-                  tooltip: 'Переключить камеру',
-                  size: 52,
-                  turns: _switchingCamera ? 0.5 : 0.0,
-                  onTap: canSwitch ? _switchCamera : null,
-                ),
+          SizedBox(
+            width: 56,
+            height: 56,
+            child: Center(
+              child: _GlassRoundButton(
+                icon: Icons.cameraswitch_rounded,
+                tooltip: 'Переключить камеру',
+                size: 52,
+                turns: _switchingCamera ? 0.5 : 0.0,
+                onTap: canSwitch ? _switchCamera : null,
               ),
-            )
-          else
-            const SizedBox(width: 56, height: 56),
+            ),
+          ),
           Expanded(
             child: Center(
               child: widget.embedded
