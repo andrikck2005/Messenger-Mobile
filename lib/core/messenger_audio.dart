@@ -100,7 +100,6 @@ class MessengerAudio extends BaseAudioHandler with SeekHandler {
     playbackState.add(PlaybackState(
       controls: [
         if (state.playing) MediaControl.pause else MediaControl.play,
-        MediaControl.stop,
       ],
       systemActions: const {MediaAction.seek},
       androidCompactActionIndices: const [0],

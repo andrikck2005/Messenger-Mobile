@@ -8,7 +8,6 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/update_service.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/global_mini_player.dart';
 import '../chats/chats_screen.dart';
 import '../statistics/statistics_screen.dart';
 import '../settings/settings_screen.dart';
@@ -157,7 +156,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return Scaffold(
       body: Column(
         children: [
-          const GlobalMiniPlayer(),
           Expanded(
             child: IndexedStack(
               index: selectedIndex,
