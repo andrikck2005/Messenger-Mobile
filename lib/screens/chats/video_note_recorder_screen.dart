@@ -2021,6 +2021,7 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
                       onPointerUp: _onRecordPointerUp,
                       onPointerCancel: _onRecordPointerCancel,
                     ),
+              ),
           ),
           SizedBox(width: 56, height: 56, child: Center(child: rightSlot)),
         ],
