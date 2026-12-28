@@ -2887,9 +2887,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final banner = _buildContactBanner();
 
     return Scaffold(
-      appBar: _selectionMode
-          ? _buildSelectionAppBar()
-          : _buildChatAppBar(appState),
+      appBar: _videoNoteMode
+          ? null
+          : (_selectionMode
+                ? _buildSelectionAppBar()
+                : _buildChatAppBar(appState)),
       body: Stack(
         fit: StackFit.expand,
         children: [
