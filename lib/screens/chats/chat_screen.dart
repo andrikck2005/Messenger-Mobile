@@ -33,7 +33,6 @@ import '../../widgets/message_reactions_sheet.dart';
 import '../../widgets/media_picker_sheet.dart';
 import '../../widgets/reaction_choice.dart';
 import '../../widgets/swipe_to_reply.dart';
-import '../../widgets/voice_waveform.dart';
 import '../viewer/image_viewer_screen.dart';
 import '../viewer/photo_editor_screen.dart';
 import 'channel_info_screen.dart';
@@ -103,22 +102,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _recording = false;
   bool _recordStarting = false;
   bool _recordHeld = false;
-  bool _recordPaused = false;
-  bool _voiceLocked = false;
-  bool _stopLockedVoiceOnPointerUp = false;
   bool _sendingVoice = false;
   bool _sendingVideoNote = false;
-  bool _videoNoteMode = false;
-  bool _videoNoteLocked = false;
-  bool _stopLockedVideoOnPointerUp = false;
-  double? _videoPointerStartY;
-  final GlobalKey<VideoNoteRecorderScreenState> _videoNoteRecorderKey = GlobalKey<VideoNoteRecorderScreenState>();
-  double? _voicePointerStartY;
   DateTime? _recordStartedAt;
   Duration _recordElapsed = Duration.zero;
-  Duration _recordAccumulated = Duration.zero;
-  final List<double> _recordWaveform = <double>[];
-  StreamSubscription<Amplitude>? _voiceAmplitudeSub;
   Timer? _recordTimer;
   Timer? _voiceHoldTimer;
 
@@ -176,7 +163,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _inputFocus.dispose();
     _recordTimer?.cancel();
     _voiceHoldTimer?.cancel();
-    _voiceAmplitudeSub?.cancel();
     _recorder.dispose();
     for (final entry in _typing.values) {
       entry.timer?.cancel();
@@ -804,118 +790,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _onVoicePointerDown(PointerDownEvent event) {
     if (!_canPost || _editing != null || _attachments.isNotEmpty) return;
-    if (_videoNoteMode && _videoNoteLocked) {
-      _stopLockedVideoOnPointerUp = true;
+    if (_recording ||
+        _recordStarting ||
+        _sendingVoice ||
+        _sendingVideoNote) {
       return;
     }
-    if (_recording && _voiceLocked) {
-      _stopLockedVoiceOnPointerUp = true;
-      return;
-    }
-    if (_recording || _recordStarting || _sendingVoice || _sendingVideoNote || _videoNoteRecorderKey.currentState?.isRecording == true) return;
     _recordHeld = true;
-    _voicePointerStartY = event.position.dy;
-    _videoPointerStartY = event.position.dy;
-    _voiceLocked = false;
-    _videoNoteLocked = false;
-    _stopLockedVoiceOnPointerUp = false;
-    _stopLockedVideoOnPointerUp = false;
+    // Короткий клик открывает запись кружка, а голосовое начинается только
+    // после удержания — как в Telegram.
     _voiceHoldTimer?.cancel();
     _voiceHoldTimer = Timer(const Duration(milliseconds: 260), () {
       if (!_recordHeld || !mounted) return;
-      if (_videoNoteMode) {
-        _inputFocus.unfocus();
-        unawaited(_videoNoteRecorderKey.currentState?.startEmbeddedRecording());
-      } else {
-        _startVoiceRecording();
-      }
+      _startVoiceRecording();
     });
   }
 
-  void _onVoicePointerMove(PointerMoveEvent event) {
-    if (_videoNoteMode) {
-      if (_videoNoteRecorderKey.currentState?.isRecording != true || _videoNoteLocked) return;
-      final startY = _videoPointerStartY;
-      if (startY != null && startY - event.position.dy >= 56) {
-        setState(() { _videoNoteLocked = true; _recordHeld = false; });
-        _videoPointerStartY = null;
-        _videoNoteRecorderKey.currentState?.lockEmbeddedRecording();
-      }
-      return;
-    }
-    if (!_recording || _voiceLocked || _recordPaused) return;
-    final startY = _voicePointerStartY;
-    if (startY == null || startY - event.position.dy < 56) return;
-    setState(() { _voiceLocked = true; _recordHeld = false; });
-    _voicePointerStartY = null;
-  }
-
   void _onVoicePointerUp(PointerUpEvent event) {
-    if (_stopLockedVideoOnPointerUp) {
-      _stopLockedVideoOnPointerUp = false;
-      _videoNoteLocked = false;
-      _videoNoteRecorderKey.currentState?.stopEmbeddedRecording();
-      return;
-    }
-    if (_videoNoteMode) {
-      _recordHeld = false;
-      _videoPointerStartY = null;
-      final pendingTap = _voiceHoldTimer?.isActive ?? false;
-      _voiceHoldTimer?.cancel();
-      _voiceHoldTimer = null;
-      if (_videoNoteRecorderKey.currentState?.isRecording == true) {
-        if (!_videoNoteLocked) _videoNoteRecorderKey.currentState?.stopEmbeddedRecording();
-        return;
-      }
-      if (pendingTap) {
-        setState(() => _videoNoteMode = false);
-      }
-      return;
-    }
-    if (_stopLockedVoiceOnPointerUp) {
-      _stopLockedVoiceOnPointerUp = false;
-      _stopVoiceRecording(send: true);
-      return;
-    }
     _recordHeld = false;
-    _voicePointerStartY = null;
     final pendingTap = _voiceHoldTimer?.isActive ?? false;
     _voiceHoldTimer?.cancel();
     _voiceHoldTimer = null;
-    if (_recording) { if (!_voiceLocked) _stopVoiceRecording(send: true); return; }
-    if (_recordStarting) return;
-    if (pendingTap) setState(() => _videoNoteMode = true);
+
+    if (_recording) {
+      _stopVoiceRecording(send: true);
+      return;
+    }
+    if (_recordStarting) {
+      // Разрешение ещё запрашивается — запись отменится сама.
+      return;
+    }
+    if (pendingTap) {
+      _openVideoNoteRecorder();
+    }
   }
 
   void _onVoicePointerCancel(PointerCancelEvent event) {
     _recordHeld = false;
-    _voicePointerStartY = null;
-    _videoPointerStartY = null;
     _voiceHoldTimer?.cancel();
     _voiceHoldTimer = null;
-    if (_videoNoteMode && _videoNoteRecorderKey.currentState?.isRecording == true && !_videoNoteLocked) {
-      _videoNoteRecorderKey.currentState?.cancelEmbeddedRecording();
-    }
-    if (_recording && !_voiceLocked) _stopVoiceRecording(send: false);
-  }
-
-  Future<void> _listenVoiceAmplitude() async {
-    await _voiceAmplitudeSub?.cancel();
-    if (!_recording || _recordPaused) return;
-    _voiceAmplitudeSub = _recorder
-        .onAmplitudeChanged(const Duration(milliseconds: 90))
-        .listen((amplitude) {
-          if (!mounted || !_recording || _recordPaused) return;
-          final level = ((amplitude.current + 60) / 60)
-              .clamp(0.07, 1.0)
-              .toDouble();
-          setState(() {
-            if (_recordWaveform.length >= 72) {
-              _recordWaveform.removeAt(0);
-            }
-            _recordWaveform.add(level);
-          });
-        });
+    if (_recording) _stopVoiceRecording(send: false);
   }
 
   Future<void> _startVoiceRecording() async {
@@ -938,7 +852,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         return;
       }
 
-      // Кнопку отпустили, пока запрашивалось разрешение или готовилась запись.
+      // Кнопку отпустили, пока брали разрешение или готовили запись:
+      // не отправляем случайный обрывок.
       if (!_recordHeld) {
         await _recorder.cancel();
         if (mounted) {
@@ -949,21 +864,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
       setState(() {
         _recording = true;
-        _recordPaused = false;
-        _voiceLocked = false;
         _recordStartedAt = DateTime.now();
         _recordElapsed = Duration.zero;
-        _recordAccumulated = Duration.zero;
-        _recordWaveform.clear();
       });
-      unawaited(_listenVoiceAmplitude());
-
       _recordTimer?.cancel();
       _recordTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
-        if (!_recording || _recordPaused || !mounted) return;
-        final startedAt = _recordStartedAt;
-        if (startedAt == null) return;
-        final elapsed = _recordAccumulated + DateTime.now().difference(startedAt);
+        if (!_recording || !mounted) return;
+        final elapsed = DateTime.now().difference(_recordStartedAt!);
         setState(() => _recordElapsed = elapsed);
         if (elapsed >= const Duration(minutes: 5)) {
           _stopVoiceRecording(send: true);
@@ -986,84 +893,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _toggleVoiceRecordingPause() async {
-    if (!_recording) return;
-    try {
-      if (_recordPaused) {
-        await _recorder.resume();
-        if (!mounted) return;
-        setState(() {
-          _recordPaused = false;
-          _recordStartedAt = DateTime.now();
-        });
-        unawaited(_listenVoiceAmplitude());
-      } else {
-        await _voiceAmplitudeSub?.cancel();
-        _voiceAmplitudeSub = null;
-        await _recorder.pause();
-        if (!mounted) return;
-        final startedAt = _recordStartedAt;
-        setState(() {
-          if (startedAt != null) {
-            _recordAccumulated += DateTime.now().difference(startedAt);
-          }
-          _recordElapsed = _recordAccumulated;
-          _recordStartedAt = null;
-          _recordPaused = true;
-          _voiceLocked = true;
-          _recordHeld = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        showAppSnack(context, 'Не удалось изменить состояние записи', error: true);
-      }
-    }
-  }
-
-  Future<void> _cancelVoiceRecording() async {
-    if (!_recording) return;
-    _recordTimer?.cancel();
-    _recordTimer = null;
-    _voiceHoldTimer?.cancel();
-    _voiceHoldTimer = null;
-    await _voiceAmplitudeSub?.cancel();
-    _voiceAmplitudeSub = null;
-    try {
-      await _recorder.cancel();
-    } catch (_) {}
-    if (!mounted) return;
-    setState(() {
-      _recording = false;
-      _recordPaused = false;
-      _recordHeld = false;
-      _voiceLocked = false;
-      _stopLockedVoiceOnPointerUp = false;
-      _recordStartedAt = null;
-      _recordElapsed = Duration.zero;
-      _recordAccumulated = Duration.zero;
-      _recordWaveform.clear();
-    });
-  }
-
   Future<void> _stopVoiceRecording({required bool send}) async {
     if (!_recording) return;
     _recordTimer?.cancel();
     _recordTimer = null;
-    final startedAt = _recordStartedAt;
-    final elapsed = startedAt == null
-        ? _recordAccumulated
-        : _recordAccumulated + DateTime.now().difference(startedAt);
-    await _voiceAmplitudeSub?.cancel();
-    _voiceAmplitudeSub = null;
-    if (mounted) {
-      setState(() {
-        _recording = false;
-        _recordPaused = false;
-        _voiceLocked = false;
-      });
-    }
-    _recordStartedAt = null;
+    final elapsed = _recordStartedAt == null
+        ? Duration.zero
+        : DateTime.now().difference(_recordStartedAt!);
+    if (mounted) setState(() => _recording = false);
 
     String? path;
     try {
@@ -1071,18 +908,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (_) {
       path = null;
     }
-    if (path == null) {
-      _recordElapsed = Duration.zero;
-      _recordAccumulated = Duration.zero;
-      return;
-    }
+    if (path == null) return;
 
     if (!send || elapsed.inSeconds < 1) {
       try {
         await File(path).delete();
       } catch (_) {}
-      _recordElapsed = Duration.zero;
-      _recordAccumulated = Duration.zero;
       if (send && mounted) {
         showAppSnack(context, 'Удерживайте кнопку, чтобы записать голосовое');
       }
@@ -1117,14 +948,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       try {
         await File(path).delete();
       } catch (_) {}
-      _recordElapsed = Duration.zero;
-      _recordAccumulated = Duration.zero;
       if (mounted) setState(() => _sendingVoice = false);
     }
   }
 
-  Future<void> _handleEmbeddedVideoNote(VideoNoteResult result) async {
-    if (mounted) setState(() { _videoNoteMode = false; _videoNoteLocked = false; });
+  Future<void> _openVideoNoteRecorder() async {
+    if (!_canPost ||
+        _editing != null ||
+        _attachments.isNotEmpty ||
+        _sendingVideoNote) {
+      return;
+    }
+    _inputFocus.unfocus();
+    final result = await Navigator.of(context).push<VideoNoteResult>(
+      VideoNoteRecorderScreen.overlayRoute(),
+    );
+    if (result == null || !mounted) return;
     await _sendVideoNote(result);
   }
 
@@ -2727,18 +2566,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     Listener(
                       onPointerDown: _onVoicePointerDown,
                       onPointerUp: _onVoicePointerUp,
-                      onPointerMove: _onVoicePointerMove,
                       onPointerCancel: _onVoicePointerCancel,
                       child: IconButton(
                         tooltip: _recording
-                            ? (_voiceLocked ? 'Нажмите, чтобы отправить' : 'Отпустите, чтобы отправить')
-                            : (_videoNoteMode ? 'Режим видеосообщений · нажмите для микрофона' : 'Удерживайте для голосового, нажмите для видео'),
+                            ? 'Отпустите, чтобы отправить'
+                            : 'Удерживайте для голосового, нажмите для видео',
                         onPressed: () {},
                         icon: Icon(
-                          _recording
-                              ? (_voiceLocked ? Icons.send_rounded : Icons.stop_rounded)
-                              : (_videoNoteMode ? Icons.videocam_rounded : Icons.mic_rounded),
-                          color: _recording || (_videoNoteMode && (_videoNoteRecorderKey.currentState?.isRecording ?? false)) ? Colors.redAccent : subtle,
+                          _recording ? Icons.stop_rounded : Icons.mic_rounded,
+                          color: _recording ? Colors.redAccent : subtle,
                         ),
                       ),
                     )
@@ -2759,50 +2595,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _buildVoiceRecordingBar() {
     final red = Colors.redAccent;
-    final subtle = AppTheme.subtleText(context);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       color: red.withValues(alpha: 0.10),
       child: Row(
         children: [
-          IconButton(
-            tooltip: 'Отменить запись',
-            visualDensity: VisualDensity.compact,
-            onPressed: _cancelVoiceRecording,
-            icon: Icon(Icons.delete_outline_rounded, color: red, size: 21),
-          ),
-          Icon(Icons.fiber_manual_record, size: 11, color: red),
-          const SizedBox(width: 6),
+          Icon(Icons.fiber_manual_record, size: 14, color: red),
+          const SizedBox(width: 8),
           Text(
             _recordClock(_recordElapsed),
             style: TextStyle(
               color: red,
-              fontSize: 12,
               fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: SizedBox(
-              height: 30,
-              child: VoiceWaveformBars(
-                amplitudes: List<double>.of(_recordWaveform),
-                progress: 1,
-                activeColor: red,
-                inactiveColor: red.withValues(alpha: 0.30),
+            child: Text(
+              'Отпустите, чтобы отправить · до 5:00',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppTheme.subtleText(context),
               ),
-            ),
-          ),
-          IconButton(
-            tooltip: _recordPaused ? 'Продолжить запись' : 'Пауза записи',
-            visualDensity: VisualDensity.compact,
-            onPressed: _toggleVoiceRecordingPause,
-            icon: Icon(
-              _recordPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-              color: subtle,
-              size: 22,
             ),
           ),
         ],
@@ -2887,38 +2705,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final banner = _buildContactBanner();
 
     return Scaffold(
-      appBar: _videoNoteMode
-          ? null
-          : (_selectionMode
-                ? _buildSelectionAppBar()
-                : _buildChatAppBar(appState)),
-      body: Stack(
-        fit: StackFit.expand,
+      appBar: _selectionMode
+          ? _buildSelectionAppBar()
+          : _buildChatAppBar(appState),
+      body: Column(
         children: [
-          Column(
-            children: [
-              ?banner,
-              if (!_selectionMode) _buildPinnedBar(),
-              Expanded(child: _buildMessagesArea(wallpaper)),
-              if (!_selectionMode) _buildComposer(),
-            ],
-          ),
-          if (!_selectionMode && _videoNoteMode)
-            Positioned.fill(
-              child: VideoNoteRecorderScreen(
-                key: _videoNoteRecorderKey,
-                embedded: true,
-                onResult: _handleEmbeddedVideoNote,
-                onCancelled: () {
-                  if (mounted) {
-                    setState(() {
-                      _videoNoteMode = false;
-                      _videoNoteLocked = false;
-                    });
-                  }
-                },
-              ),
-            ),
+          ?banner,
+          if (!_selectionMode) _buildPinnedBar(),
+          Expanded(child: _buildMessagesArea(wallpaper)),
+          if (!_selectionMode) _buildComposer(),
         ],
       ),
     );

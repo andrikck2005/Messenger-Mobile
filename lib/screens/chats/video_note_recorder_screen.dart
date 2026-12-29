@@ -30,11 +30,7 @@ class VideoNoteRecorderScreen extends StatefulWidget {
   /// Максимальная длина кружка — минута, как в Telegram.
   static const int maxSeconds = 60;
 
-  final bool embedded;
-  final ValueChanged<VideoNoteResult>? onResult;
-  final VoidCallback? onCancelled;
-
-  const VideoNoteRecorderScreen({super.key, this.embedded = false, this.onResult, this.onCancelled});
+  const VideoNoteRecorderScreen({super.key});
 
   /// Прозрачный маршрут с плавным появлением и закрытием поверх чата.
   static Route<VideoNoteResult> overlayRoute() {
@@ -65,10 +61,10 @@ class VideoNoteRecorderScreen extends StatefulWidget {
 
   @override
   State<VideoNoteRecorderScreen> createState() =>
-      VideoNoteRecorderScreenState();
+      _VideoNoteRecorderScreenState();
 }
 
-class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
+class _VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
     with WidgetsBindingObserver {
   static const Duration _maxDuration = Duration(
     seconds: VideoNoteRecorderScreen.maxSeconds,
@@ -93,7 +89,6 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
   bool _closing = false;
   bool _cancelPending = false;
   bool _stopAfterSwitch = false;
-  bool _stopAfterStart = false;
   bool _stopLimitAfterSwitch = false;
 
   Timer? _timer;
@@ -124,54 +119,6 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
   bool _handsFreeAfterStart = false;
   bool _cancelArmed = false;
   Offset _dragOffset = Offset.zero;
-
-  bool get isRecording => _recording || _starting;
-  bool get isLocked => _locked;
-  bool get isReady => !_recordDisabled;
-
-  Future<void> startEmbeddedRecording() async {
-    if (!widget.embedded || _recordDisabled) return;
-    _pointerDown = true;
-    _pointerDownAt = DateTime.now();
-    await _startRecording(handsFree: false);
-  }
-
-  void lockEmbeddedRecording() {
-    if (!widget.embedded || (!_recording && !_starting) || _locked) return;
-    _lockFromSwipe();
-  }
-
-  Future<void> stopEmbeddedRecording() async {
-    if (!widget.embedded) return;
-    _pointerDown = false;
-    _pointerDownAt = null;
-    if (_starting) {
-      _stopAfterStart = true;
-      return;
-    }
-    if (_recording) await _stopAndSend();
-  }
-
-  Future<void> cancelEmbeddedRecording() async {
-    if (!widget.embedded) return;
-    await _cancelAndClose();
-  }
-
-  void _deliverResult(VideoNoteResult result) {
-    if (widget.embedded) {
-      widget.onResult?.call(result);
-    } else {
-      Navigator.of(context).pop(result);
-    }
-  }
-
-  void _deliverCancelled() {
-    if (widget.embedded) {
-      widget.onCancelled?.call();
-    } else {
-      Navigator.of(context).pop();
-    }
-  }
 
   @override
   void initState() {
@@ -265,19 +212,7 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
 
     try {
       if (_cameras.isEmpty) {
-        final available = await availableCameras();
-        // Keep only one primary camera for each direction. Some devices expose
-        // multiple physical lenses (ultra-wide/telephoto) as separate cameras.
-        final front = available.where(
-          (camera) => camera.lensDirection == CameraLensDirection.front,
-        );
-        final back = available.where(
-          (camera) => camera.lensDirection == CameraLensDirection.back,
-        );
-        _cameras = <CameraDescription>[
-          if (front.isNotEmpty) front.first,
-          if (back.isNotEmpty) back.first,
-        ];
+        _cameras = await availableCameras();
       }
       if (_cameras.isEmpty) {
         throw CameraException('NoCamera', 'Камера не найдена');
@@ -363,14 +298,16 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
   }
 
   Future<void> _readZoomRange(CameraController controller) async {
+    var min = 1.0;
     var max = 1.0;
     try {
+      min = await controller.getMinZoomLevel();
       max = await controller.getMaxZoomLevel();
     } catch (_) {}
-    // Start at standard 1x; additional zoom is controlled by the user gesture.
-    _minZoom = 1.0;
-    _maxZoom = max < _minZoom ? _minZoom : max;
-    _zoomLevel = 1.0;
+    if (max < min) max = min;
+    _minZoom = min;
+    _maxZoom = max;
+    _zoomLevel = min;
   }
 
   Future<void> _switchCamera() async {
@@ -407,7 +344,7 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       } catch (_) {}
       await _readZoomRange(controller);
       try {
-        await controller.setZoomLevel(1.0);
+        await controller.setZoomLevel(_minZoom);
       } catch (_) {}
       if (!mounted) return;
       setState(() => _cameraIndex = next);
@@ -651,7 +588,7 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       });
       if (pendingCancel) {
         _closing = true;
-        _deliverCancelled();
+        Navigator.of(context).pop();
         return;
       }
       showAppSnack(context, 'Не удалось начать запись видео', error: true);
@@ -674,7 +611,7 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       await _cleanupFiles();
       if (!mounted) return;
       _closing = true;
-      _deliverCancelled();
+      Navigator.of(context).pop();
       return;
     }
 
@@ -687,10 +624,6 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       _segmentStartedAt = DateTime.now();
     });
     _startTicker();
-    if (_stopAfterStart) {
-      _stopAfterStart = false;
-      unawaited(_stopAndSend());
-    }
   }
 
   void _startTicker() {
@@ -854,7 +787,9 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       }
       final seconds = _secondsFrom(_accumulated);
       _closing = true;
-      _deliverResult(VideoNoteResult(file: XFile(finalPath), durationSeconds: seconds));
+      Navigator.of(
+        context,
+      ).pop(VideoNoteResult(file: XFile(finalPath), durationSeconds: seconds));
     } on VideoNoteConcatException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -1033,7 +968,9 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       }
       final seconds = _secondsFrom(_accumulated);
       _closing = true;
-      _deliverResult(VideoNoteResult(file: XFile(finalPath), durationSeconds: seconds));
+      Navigator.of(
+        context,
+      ).pop(VideoNoteResult(file: XFile(finalPath), durationSeconds: seconds));
     } on VideoNoteConcatException catch (error) {
       if (!mounted) return;
       setState(() => _finishing = false);
@@ -1090,7 +1027,7 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
     await _cleanupFiles();
     _accumulated = Duration.zero;
     if (!mounted) return;
-    _deliverCancelled();
+    Navigator.of(context).pop();
   }
 
   Future<void> _togglePreviewPlayback() async {
@@ -1225,60 +1162,6 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
       math.min(screen.height * 0.40, 320.0),
     );
     final live = _liveElapsed;
-
-    if (widget.embedded) {
-      return IgnorePointer(
-        // Gestures are handled by the chat composer while recording.
-        ignoring: !_previewMode,
-        child: Material(
-          color: Colors.black,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              IgnorePointer(
-                child: AnimatedOpacity(
-                  opacity: screenLight ? 1 : 0,
-                  duration: const Duration(milliseconds: 220),
-                  child: const ColoredBox(color: Color(0xFFF7F9FC)),
-                ),
-              ),
-              SafeArea(
-                child: Column(
-                  children: [
-                    _buildTopBar(fg, accent, screenLight),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _buildStatusPill(accent, live),
-                            const SizedBox(height: 18),
-                            _buildCircle(
-                              circle: circle,
-                              fg: fg,
-                              accent: accent,
-                              onAccent: onAccent,
-                              screenLight: screenLight,
-                              live: live,
-                            ),
-                            const SizedBox(height: 18),
-                            _buildHint(screenLight),
-                          ],
-                        ),
-                      ),
-                    ),
-                    _previewMode
-                        ? _buildPreviewControls(accent, onAccent)
-                        : _buildRecordControls(accent, onAccent, screenLight),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
 
     return PopScope(
       canPop: false,
@@ -2004,24 +1887,22 @@ class VideoNoteRecorderScreenState extends State<VideoNoteRecorderScreen>
           ),
           Expanded(
             child: Center(
-              child: widget.embedded
-                  ? const SizedBox(width: 92, height: 92)
-                  : _RecordButton(
-                      enabled: !_recordDisabled && !_closing,
-                      recording: _recording,
-                      busy: busy,
-                      locked: _locked,
-                      cancelArmed: _cancelArmed,
-                      foreground: screenLight
-                          ? const Color(0xFF12161D)
-                          : Colors.white,
-                      screenLight: screenLight,
-                      onPointerDown: _onRecordPointerDown,
-                      onPointerMove: _onRecordPointerMove,
-                      onPointerUp: _onRecordPointerUp,
-                      onPointerCancel: _onRecordPointerCancel,
-                    ),
+              child: _RecordButton(
+                enabled: !_recordDisabled && !_closing,
+                recording: _recording,
+                busy: busy,
+                locked: _locked,
+                cancelArmed: _cancelArmed,
+                foreground: screenLight
+                    ? const Color(0xFF12161D)
+                    : Colors.white,
+                screenLight: screenLight,
+                onPointerDown: _onRecordPointerDown,
+                onPointerMove: _onRecordPointerMove,
+                onPointerUp: _onRecordPointerUp,
+                onPointerCancel: _onRecordPointerCancel,
               ),
+            ),
           ),
           SizedBox(width: 56, height: 56, child: Center(child: rightSlot)),
         ],
