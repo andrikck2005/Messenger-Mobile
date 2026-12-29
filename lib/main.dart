@@ -9,6 +9,8 @@ import 'core/realtime.dart';
 import 'core/session.dart';
 import 'core/update_service.dart';
 import 'core/messenger_audio.dart';
+import 'telegram/telegram_client.dart';
+import 'telegram/telegram_client_config.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +30,12 @@ Future<void> main() async {
         ChangeNotifierProvider<Session>.value(value: session),
         Provider<ApiClient>.value(value: api),
         Provider<RealtimeClient>.value(value: realtime),
+        Provider<TelegramClient>(
+          create: (_) => TelegramClient(
+            config: TelegramClientConfig.fromEnvironment(),
+          ),
+          dispose: (_, client) => client.dispose(),
+        ),
         ChangeNotifierProvider<UpdateService>.value(value: updateService),
         ChangeNotifierProvider<PushService>.value(value: pushService),
         ChangeNotifierProvider<AppState>(
