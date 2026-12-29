@@ -59,6 +59,8 @@ dependencies:
   video_player: ^2.14.1
   file_picker: ^12.0.0
   video_thumbnail_gdx_plus: ^0.5.9
+  # TDLib provides the native Telegram client runtime for Android and iOS.
+  tdlib: ^1.8.72
 
 dev_dependencies:
   flutter_test:
