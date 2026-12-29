@@ -98,7 +98,10 @@ class _VideoNotePlayerState extends State<VideoNotePlayer> {
       _initializing = true;
       _failed = false;
     });
-    final controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    final controller = VideoPlayerController.networkUrl(
+      Uri.parse(widget.url),
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
     try {
       await controller.initialize();
       await controller.setLooping(true);
