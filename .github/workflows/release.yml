@@ -190,7 +190,7 @@ jobs:
           # Для merge-коммита GitHub используем заголовок PR,
           # а не техническое название merge-коммита.
           description="$(git log -1 --pretty=%s)"
-          if [[ "$description" == Merge\\ pull\\ request* ]]; then
+          if [[ "$description" == "Merge pull request"* ]]; then
             pr_title="$(git log -1 --pretty=%b | sed '/^$/d' | head -n 1)"
             if [[ -n "$pr_title" ]]; then
               description="$pr_title"
