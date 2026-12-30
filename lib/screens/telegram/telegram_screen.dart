@@ -309,9 +309,10 @@ class _TelegramScreenState extends State<TelegramScreen> {
                 final chat = _chats[index];
                 final title = chat['title']?.toString() ?? 'Telegram';
                 final id = (chat['id'] as num?)?.toInt();
-                final unread = (chat['unreadCount'] as num?)?.toInt() ?? 0;
-                final last = chat['lastMessage'] is Map
-                    ? Map<String, dynamic>.from(chat['lastMessage'] as Map)
+                final unread = ((chat['unreadCount'] ?? chat['unread_count']) as num?)?.toInt() ?? 0;
+                final lastValue = chat['lastMessage'] ?? chat['last_message'];
+                final last = lastValue is Map
+                    ? Map<String, dynamic>.from(lastValue)
                     : null;
                 if (id == null) return const SizedBox.shrink();
                 return ListTile(
@@ -377,7 +378,8 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
   void _onUpdate(td.Update update) {
     final data = update.toJson();
     if (data['@type'] == 'updateNewMessage' &&
-        (data['message'] as Map?)?['chatId'] == widget.chatId) {
+        (((data['message'] as Map?)?['chatId'] ??
+                (data['message'] as Map?)?['chat_id']) == widget.chatId)) {
       _loadHistory();
     }
   }
@@ -470,7 +472,7 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
                     itemCount: _messages.length,
                     itemBuilder: (context, index) {
                       final message = _messages[index];
-                      final outgoing = message['isOutgoing'] == true;
+                      final outgoing = (message['isOutgoing'] ?? message['is_outgoing']) == true;
                       return Align(
                         alignment: outgoing
                             ? Alignment.centerRight
