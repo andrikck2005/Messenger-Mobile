@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.28",
-      "versionDate": "2026-12-29T16:59:35Z",
-      "versionDescription": "Обновление Messenger 1.1.28 (build 31): fix: restore full-screen video note recording",
-      "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
+      "version": "1.1.29",
+      "versionDate": "2026-12-30T01:51:38Z",
+      "versionDescription": "Обновление Messenger 1.1.29 (build 32): fix: correct release asset publishing workflow",
+      "downloadURL": "https://github.com/andrikck2005/Messenger-Mobile/releases/download/v1.1.29/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 12721039,
+      "size": 22118484,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
