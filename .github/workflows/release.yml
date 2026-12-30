@@ -197,11 +197,11 @@ jobs:
             fi
           fi
 
-          python3 tool/ci/update_source.py \\
-            --version "$VERSION" \\
-            --build "$BUILD" \\
-            --ipa artifacts/ios/messenger.ipa \\
-            --download-url "https://github.com/${{ github.repository }}/releases/download/v${VERSION}/messenger.ipa" \\
+          python3 tool/ci/update_source.py \
+            --version "$VERSION" \
+            --build "$BUILD" \
+            --ipa artifacts/ios/messenger.ipa \
+            --download-url "https://github.com/${{ github.repository }}/releases/download/v${VERSION}/messenger.ipa" \
             --description "Обновление Messenger $VERSION (build $BUILD): $description"
 
           sed -i "s/^version: .*/version: ${VERSION}+${BUILD}/" pubspec.yaml
@@ -213,11 +213,11 @@ jobs:
         run: |
           tag="v${VERSION}"
           if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$tag" artifacts/android/messenger.apk artifacts/ios/messenger.ipa \\
+            gh release upload "$tag" artifacts/android/messenger.apk artifacts/ios/messenger.ipa \
               --repo "${{ github.repository }}" --clobber
           else
-            gh release create "$tag" artifacts/android/messenger.apk artifacts/ios/messenger.ipa \\
-              --repo "${{ github.repository }}" --target "${GITHUB_SHA}" \\
+            gh release create "$tag" artifacts/android/messenger.apk artifacts/ios/messenger.ipa \
+              --repo "${{ github.repository }}" --target "${GITHUB_SHA}" \
               --title "Messenger ${VERSION}" --generate-notes --latest
           fi
 
