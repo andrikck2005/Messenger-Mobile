@@ -5,6 +5,9 @@ import 'package:provider/provider.dart';
 import 'package:tdlib/tdlib.dart' as td;
 
 import '../../telegram/telegram_client.dart';
+import '../../telegram/telegram_message_adapter.dart';
+import '../../widgets/app_avatar.dart';
+import '../../widgets/message_bubble.dart';
 
 class TelegramScreen extends StatefulWidget {
   const TelegramScreen({super.key});
@@ -371,193 +374,19 @@ class _TelegramScreenState extends State<TelegramScreen> {
   }
 }
 
-class TelegramChatScreen extends StatefulWidget {
-  final int chatId;
-  final String title;
-
-  const TelegramChatScreen({
-    super.key,
-    required this.chatId,
-    required this.title,
-  });
-
-  @override
-  State<TelegramChatScreen> createState() => _TelegramChatScreenState();
-}
-
+class TelegramChatScreen extends StatefulWidget { final int chatId; final String title; const TelegramChatScreen({super.key,required this.chatId,required this.title}); @override State<TelegramChatScreen> createState()=>_TelegramChatScreenState(); }
 class _TelegramChatScreenState extends State<TelegramChatScreen> {
-  late final TelegramClient _telegram;
-  final _messageController = TextEditingController();
-  final _scrollController = ScrollController();
-  StreamSubscription<td.Update>? _updatesSubscription;
-  List<Map<String, dynamic>> _messages = const [];
-  bool _loading = true;
-  bool _sending = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _telegram = context.read<TelegramClient>();
-    _updatesSubscription = _telegram.updates.listen(_onUpdate);
-    _loadHistory();
-  }
-
-  void _onUpdate(td.Update update) {
-    final data = update.toJson();
-    if (data['@type'] == 'updateNewMessage' &&
-        (((data['message'] as Map?)?['chatId'] ??
-                (data['message'] as Map?)?['chat_id']) == widget.chatId)) {
-      _loadHistory();
-    }
-  }
-
-  Future<void> _loadHistory() async {
-    try {
-      final messages = await _telegram.loadChatHistory(widget.chatId);
-      if (!mounted) return;
-      setState(() {
-        _messages = messages.reversed.toList();
-        _loading = false;
-        _error = null;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scrollController.hasClients) {
-          _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
-        }
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = error.toString();
-      });
-    }
-  }
-
-  String _messageText(Map<String, dynamic> message) {
-    final content = message['content'];
-    if (content is Map && content['text'] is Map) {
-      return (content['text'] as Map)['text']?.toString() ?? '';
-    }
-    final type = content is Map ? content['@type']?.toString() : '';
-    switch (type) {
-      case 'messagePhoto': return 'Фото';
-      case 'messageVideo': return 'Видео';
-      case 'messageVoiceNote': return 'Голосовое сообщение';
-      case 'messageAudio': return 'Аудио';
-      case 'messageDocument': return 'Файл';
-      case 'messageSticker': return 'Стикер';
-      default: return 'Сообщение';
-    }
-  }
-
-  Future<void> _send() async {
-    final text = _messageController.text.trim();
-    if (text.isEmpty || _sending) return;
-    setState(() => _sending = true);
-    try {
-      await _telegram.sendTextMessage(widget.chatId, text);
-      _messageController.clear();
-      await _loadHistory();
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    _updatesSubscription?.cancel();
-    _messageController.dispose();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
-      body: Column(
-        children: [
-          if (_error != null)
-            MaterialBanner(
-              content: Text(_error!),
-              actions: [
-                TextButton(
-                  onPressed: () => setState(() => _error = null),
-                  child: const Text('Закрыть'),
-                ),
-              ],
-            ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.all(12),
-                    itemCount: _messages.length,
-                    itemBuilder: (context, index) {
-                      final message = _messages[index];
-                      final outgoing = (message['isOutgoing'] ?? message['is_outgoing']) == true;
-                      return Align(
-                        alignment: outgoing
-                            ? Alignment.centerRight
-                            : Alignment.centerLeft,
-                        child: Container(
-                          constraints: const BoxConstraints(maxWidth: 320),
-                          margin: const EdgeInsets.symmetric(vertical: 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: outgoing
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : Theme.of(context).colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Text(_messageText(message)),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      minLines: 1,
-                      maxLines: 5,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        hintText: 'Сообщение',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      onSubmitted: (_) => _send(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: _sending ? null : _send,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send_rounded),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+ late final TelegramClient _telegram; late final TelegramMessageAdapter _adapter; final _messageController=TextEditingController(); final _scrollController=ScrollController(); StreamSubscription<td.Update>? _updatesSubscription; final List<TelegramAdaptedMessage> _messages=[];
+ bool _loading=true,_loadingOlder=false,_hasMore=true,_sending=false,_refreshing=false,_isChannel=false,_isGroup=false; String? _error,_chatAvatar; int get _oldestMessageId=>_messages.isEmpty?0:_messages.first.message.id;
+ @override void initState(){super.initState();_telegram=context.read<TelegramClient>();_adapter=TelegramMessageAdapter(_telegram);_scrollController.addListener(_onScroll);_updatesSubscription=_telegram.updates.listen(_onUpdate);_openChat();_loadHistory();}
+ Future<void> _openChat() async {try{await _telegram.openChat(widget.chatId);final raw=await _telegram.getTelegramChat(widget.chatId);final photo=raw['photo'];final small=photo is Map?photo['small']:null;final fid=small is Map?(small['id'] as num?)?.toInt():null;final channel=await _telegram.isTelegramChannel(widget.chatId);final group=await _telegram.isTelegramGroup(widget.chatId);final avatar=fid==null?null:await _telegram.downloadTelegramFile(fid);if(mounted)setState(() {_isChannel=channel;_isGroup=group;_chatAvatar=avatar;});}catch(_){}}
+ void _onScroll(){if(_scrollController.hasClients&&_scrollController.position.pixels>=_scrollController.position.maxScrollExtent-160)_loadOlder();}
+ void _onUpdate(td.Update u){final d=u.toJson();final t=d['@type']?.toString();final m=d['message'];if(t=='updateNewMessage'&&m is Map){final id=(m['chatId']??m['chat_id']) as num?;if(id?.toInt()==widget.chatId)_appendIncoming(m);}else if(t=='updateMessageContent'||t=='updateMessageEdited'||t=='updateMessageInteractionInfo'){final id=(d['chatId']??d['chat_id']) as num?;if(id?.toInt()==widget.chatId)_refreshHistory();}}
+ Future<void> _appendIncoming(Map raw) async {final item=await _adapter.adapt(Map<String,dynamic>.from(raw));if(!mounted||_messages.any((e)=>e.message.id==item.message.id))return;setState(()=>_messages.add(item));}
+ Future<void> _refreshHistory() async {if(_refreshing)return;_refreshing=true;try{final raw=await _telegram.loadChatHistory(widget.chatId,limit:50);final converted=await Future.wait(raw.map(_adapter.adapt));if(!mounted)return;final byId={for(final item in _messages)item.message.id:item};for(final item in converted){byId[item.message.id]=item;}final sorted=byId.values.toList()..sort((a,b)=>a.message.id.compareTo(b.message.id));setState(()=>_messages..clear()..addAll(sorted));}catch(_){}finally{_refreshing=false;}}
+ Future<void> _loadHistory() async {try{final raw=await _telegram.loadChatHistory(widget.chatId,limit:50);final converted=await Future.wait(raw.map(_adapter.adapt));if(!mounted)return;setState(() {_messages..clear()..addAll(converted.reversed);_loading=false;_hasMore=raw.length>=50;_error=null;});}catch(e){if(mounted)setState(() {_loading=false;_error=e.toString();});}}
+ Future<void> _loadOlder() async {if(_loadingOlder||!_hasMore||_messages.isEmpty)return;setState(()=>_loadingOlder=true);try{final raw=await _telegram.loadChatHistory(widget.chatId,limit:50,fromMessageId:_oldestMessageId);final converted=await Future.wait(raw.map(_adapter.adapt));if(!mounted)return;final known=_messages.map((x)=>x.message.id).toSet();final older=converted.reversed.where((x)=>!known.contains(x.message.id)).toList();setState(() {_messages.insertAll(0,older);_hasMore=raw.length>=50&&older.isNotEmpty;});}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_loadingOlder=false);}}
+ Future<void> _send() async {final text=_messageController.text.trim();if(text.isEmpty||_sending)return;setState(()=>_sending=true);try{await _telegram.sendTextMessage(widget.chatId,text);_messageController.clear();await _refreshHistory();}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_sending=false);}}
+ @override void dispose(){_updatesSubscription?.cancel();_scrollController.removeListener(_onScroll);_scrollController.dispose();_messageController.dispose();_telegram.closeChat(widget.chatId);super.dispose();}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(titleSpacing:0,title:Row(children:[AppAvatar(name:widget.title,imageUrl:_chatAvatar,size:36),const SizedBox(width:10),Expanded(child:Text(widget.title,maxLines:1,overflow:TextOverflow.ellipsis))])),body:Column(children:[if(_error!=null)MaterialBanner(content:Text(_error!),actions:[TextButton(onPressed:()=>setState(()=>_error=null),child:const Text('Закрыть'))]),Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_messages.isEmpty?const Center(child:Text('Пока нет сообщений')):ListView.builder(controller:_scrollController,reverse:true,padding:const EdgeInsets.symmetric(vertical:10),itemCount:_messages.length+(_loadingOlder?1:0),itemBuilder:(context,index){if(index>=_messages.length)return const Padding(padding:EdgeInsets.all(14),child:Center(child:CircularProgressIndicator(strokeWidth:2)));final item=_messages[_messages.length-1-index];final older=index+1<_messages.length?_messages[_messages.length-2-index]:null;final grouped=_isGroup||_isChannel||item.senderIsChat;final showSender=(_isChannel||_isGroup)&&!item.isOutgoing&&grouped&&(older==null||older.message.senderId!=item.message.senderId);final showAvatar=(_isGroup||_isChannel)&&!item.isOutgoing&&grouped&&(index==0||_messages[_messages.length-index].message.senderId!=item.message.senderId);return MessageBubble(message:item.message,isMine:item.isOutgoing,showSender:showSender,isChannel:_isChannel,leadingAvatar:(showAvatar||_isChannel)?AppAvatar(name:item.message.senderNickname??'Пользователь',imageUrl:item.avatarPath,size:28):null,imageUrls:item.imagePaths,showStatus:false);})),SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(10,6,10,10),child:Row(children:[Expanded(child:TextField(controller:_messageController,minLines:1,maxLines:5,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(hintText:'Сообщение',border:OutlineInputBorder(),isDense:true),onSubmitted:(_)=>_send())),const SizedBox(width:8),IconButton.filled(onPressed:_sending?null:_send,icon:_sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded))])))]));
 }

@@ -171,19 +171,46 @@ class TelegramClient {
   }
 
   /// Loads recent messages for a Telegram chat, newest first as returned by TDLib.
-  Future<List<Map<String, dynamic>>> loadChatHistory(
-    int chatId, {
-    int limit = 50,
-  }) async {
-    final client = _requireAuthorizedClient();
-    final result = await client.api.getChatHistory(
-      chatId: chatId,
-      fromMessageId: 0,
-      offset: 0,
-      limit: limit.clamp(1, 100),
-      onlyLocal: false,
-    );
-    return result.messages.map((message) => message.toJson()).toList();
+  Future<List<Map<String, dynamic>>> loadChatHistory(int chatId, {int limit = 50, int fromMessageId = 0}) async {
+    final client = _requireAuthorizedClient(); final messages = <Map<String, dynamic>>[];
+    var cursor = fromMessageId; final target = limit.clamp(1, 1000);
+    // TDLib can return a partial page; continue from the oldest returned message.
+    while (messages.length < target) {
+      final result = await client.api.getChatHistory(chatId: chatId, fromMessageId: cursor, offset: 0, limit: (target - messages.length).clamp(1, 100), onlyLocal: false);
+      final batch = result.messages.map((item) => item.toJson()).toList(); if (batch.isEmpty) break;
+      var added = 0;
+      for (final item in batch) { final id = (item['id'] as num?)?.toInt(); if (id == null || messages.any((x) => x['id'] == id)) continue; messages.add(item); added++; }
+      final oldestId = (batch.last['id'] as num?)?.toInt(); if (added == 0 || oldestId == null || oldestId == cursor) break; cursor = oldestId;
+    }
+    return messages;
+  }
+  Future<Map<String, dynamic>> getTelegramUser(int userId) async => (await _requireAuthorizedClient().api.getUser(userId: userId)).toJson();
+  Future<Map<String, dynamic>> getTelegramChat(int chatId) async => (await _requireAuthorizedClient().api.getChat(chatId: chatId)).toJson();
+  Future<bool> isTelegramChannel(int chatId) async {
+    final chat = await _requireAuthorizedClient().api.getChat(chatId: chatId); final type = chat.toJson()['type'];
+    if (type is! Map || type['@type'] != 'chatTypeSupergroup') return false;
+    final id = (type['supergroupId'] ?? type['supergroup_id']) as num?; if (id == null) return false;
+    return (await _requireAuthorizedClient().api.getSupergroup(supergroupId: id.toInt())).isChannel;
+  }
+  Future<void> openChat(int chatId) async {
+    await _requireAuthorizedClient().api.openChat(chatId: chatId);
+  }
+  Future<void> closeChat(int chatId) async {
+    try {
+      await _requireAuthorizedClient().api.closeChat(chatId: chatId);
+    } catch (_) {}
+  }
+  Future<bool> isTelegramGroup(int chatId) async {
+    final chat = await _requireAuthorizedClient().api.getChat(chatId: chatId);
+    final type = chat.toJson()['type'];
+    if (type is! Map) return false;
+    if (type['@type'] == 'chatTypeBasicGroup') return true;
+    if (type['@type'] != 'chatTypeSupergroup') return false;
+    final id = (type['supergroupId'] ?? type['supergroup_id']) as num?;
+    if (id == null) return false;
+    return !(await _requireAuthorizedClient().api.getSupergroup(
+      supergroupId: id.toInt(),
+    )).isChannel;
   }
 
   /// Sends plain text through TDLib. Media and rich message actions are added
