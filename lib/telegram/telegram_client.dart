@@ -27,6 +27,7 @@ class TelegramClient {
 
   Future<void>? _initializing;
   bool _parametersSubmitted = false;
+  td.AuthorizationState? _lastAuthorizationState;
 
   TelegramClient({required this.config});
 
@@ -37,6 +38,8 @@ class TelegramClient {
       _client?.updates ?? const Stream<td.Update>.empty();
 
   Stream<Object> get errors => _errorController.stream;
+
+  td.AuthorizationState? get authorizationState => _lastAuthorizationState;
 
   bool get isInitialized => _client != null;
   bool get isAuthorized =>
@@ -71,6 +74,7 @@ class TelegramClient {
 
     _authorizationSubscription = _client!.authorizationStates.listen(
       (state) {
+        _lastAuthorizationState = state;
         _authorizationController.add(state);
         if (state is td.AuthorizationStateWaitTdlibParameters &&
             !_parametersSubmitted) {
@@ -118,6 +122,63 @@ class TelegramClient {
     }
   }
 
+  /// Loads the first page of Telegram's main chat list.
+  /// Chat IDs remain scoped to TDLib and are never sent to the Messenger API.
+  Future<List<Map<String, dynamic>>> loadChats({int limit = 50}) async {
+    final client = _requireAuthorizedClient();
+    final result = await client.api.getChats(limit: limit);
+    final chats = <Map<String, dynamic>>[];
+    for (final chatId in result.chatIds) {
+      final chat = await client.api.getChat(chatId: chatId);
+      chats.add(chat.toJson());
+    }
+    return chats;
+  }
+
+  /// Loads recent messages for a Telegram chat, newest first as returned by TDLib.
+  Future<List<Map<String, dynamic>>> loadChatHistory(
+    int chatId, {
+    int limit = 50,
+  }) async {
+    final client = _requireAuthorizedClient();
+    final result = await client.api.getChatHistory(
+      chatId: chatId,
+      fromMessageId: 0,
+      offset: 0,
+      limit: limit.clamp(1, 100),
+      onlyLocal: false,
+    );
+    return result.messages.map((message) => message.toJson()).toList();
+  }
+
+  /// Sends plain text through TDLib. Media and rich message actions are added
+  /// in later integration steps after the basic account flow is verified.
+  Future<Map<String, dynamic>> sendTextMessage(
+    int chatId,
+    String text,
+  ) async {
+    final value = text.trim();
+    if (value.isEmpty) throw ArgumentError.value(text, 'text', 'must not be empty');
+    final client = _requireAuthorizedClient();
+    final message = await client.api.sendMessage(
+      chatId: chatId,
+      inputMessageContent: td.InputMessageText(
+        text: td.FormattedText(text: value, entities: const []),
+        disableWebPagePreview: false,
+        clearDraft: true,
+      ),
+    );
+    return message.toJson();
+  }
+
+  td.TdClient _requireAuthorizedClient() {
+    final client = _requireClient();
+    if (client.authorizationState is! td.AuthorizationStateReady) {
+      throw StateError('Telegram account is not authorized yet.');
+    }
+    return client;
+  }
+
   Future<String> _databaseEncryptionKey() async {
     const storageKey = 'telegram_tdlib_database_encryption_key';
     final stored = await _secureStorage.read(key: storageKey);
@@ -161,6 +222,7 @@ class TelegramClient {
   Future<void> dispose() async {
     await _authorizationSubscription?.cancel();
     _authorizationSubscription = null;
+    _lastAuthorizationState = null;
 
     final client = _client;
     _client = null;
