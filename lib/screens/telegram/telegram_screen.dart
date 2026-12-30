@@ -212,7 +212,7 @@ class _TelegramScreenState extends State<TelegramScreen> {
       body: _initializing
           ? const Center(child: CircularProgressIndicator())
           : ready
-              ? _buildChats()
+              ? _buildConnected()
               : _buildAuthorization(),
     );
   }
@@ -287,6 +287,34 @@ class _TelegramScreenState extends State<TelegramScreen> {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConnected() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check_circle_rounded,
+                size: 52, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(height: 16),
+            Text('Telegram подключён',
+                style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 8),
+            const Text(
+              'Telegram-чаты отображаются в общем списке «Чаты» вместе с переписками Messenger.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Вернуться к чатам'),
+            ),
+          ],
         ),
       ),
     );

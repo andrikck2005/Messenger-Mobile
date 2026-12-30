@@ -130,9 +130,44 @@ class TelegramClient {
     final chats = <Map<String, dynamic>>[];
     for (final chatId in result.chatIds) {
       final chat = await client.api.getChat(chatId: chatId);
-      chats.add(chat.toJson());
+      final data = chat.toJson();
+      final type = data['type'];
+      if (type is Map && type['@type'] == 'chatTypeSupergroup') {
+        final supergroupId =
+            (type['supergroupId'] ?? type['supergroup_id']) as num?;
+        if (supergroupId != null) {
+          final supergroup = await client.api.getSupergroup(
+            supergroupId: supergroupId.toInt(),
+          );
+          data['supergroupIsChannel'] = supergroup.isChannel;
+        }
+      }
+      chats.add(data);
     }
     return chats;
+  }
+
+  /// Downloads a Telegram photo into TDLib's local file cache.
+  Future<String?> downloadTelegramFile(int fileId) async {
+    try {
+      final file = await _requireAuthorizedClient().api.downloadFile(
+        fileId: fileId,
+        priority: 32,
+        offset: 0,
+        limit: 0,
+        synchronous: true,
+      );
+      final local = file.toJson()['local'];
+      if (local is Map) {
+        final path = local['path']?.toString();
+        final completed = local['isDownloadingCompleted'] == true ||
+            local['is_downloading_completed'] == true;
+        if (completed && path != null && path.isNotEmpty) return path;
+      }
+    } catch (error) {
+      _errorController.add(error);
+    }
+    return null;
   }
 
   /// Loads recent messages for a Telegram chat, newest first as returned by TDLib.

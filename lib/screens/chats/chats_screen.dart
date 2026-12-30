@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:tdlib/tdlib.dart' as td;
 
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/theme.dart';
 import '../../models/chat.dart';
+import '../../telegram/telegram_client.dart';
+import '../../telegram/telegram_chat_adapter.dart';
+import '../telegram/telegram_screen.dart';
 import '../../widgets/chat_tile.dart';
 import '../../widgets/empty_state.dart';
 import 'chat_screen.dart';
@@ -20,6 +26,64 @@ class ChatsScreen extends StatefulWidget {
 }
 
 class _ChatsScreenState extends State<ChatsScreen> {
+  TelegramClient? _telegram;
+  StreamSubscription<dynamic>? _telegramUpdates;
+  StreamSubscription<dynamic>? _telegramAuthUpdates;
+  bool _loadingTelegram = false;
+  DateTime? _lastTelegramRefresh;
+
+  @override
+  void dispose() {
+    _telegramUpdates?.cancel();
+    _telegramAuthUpdates?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadTelegramChats({bool force = false}) async {
+    final telegram = _telegram ??= context.read<TelegramClient>();
+    if (_loadingTelegram || !telegram.config.isConfigured) return;
+    if (!force &&
+        _lastTelegramRefresh != null &&
+        DateTime.now().difference(_lastTelegramRefresh!) <
+            const Duration(seconds: 2)) return;
+    _loadingTelegram = true;
+    try {
+      _telegramAuthUpdates ??= telegram.authorizationStates.listen((state) {
+        if (state is td.AuthorizationStateReady) {
+          _loadTelegramChats(force: true);
+        }
+      });
+      await telegram.initialize();
+      if (!telegram.isAuthorized) return;
+      final rawChats = await telegram.loadChats();
+      final adapted = await TelegramChatAdapter(telegram).adaptChats(rawChats);
+      if (!mounted) return;
+      context.read<AppState>().setTelegramChats(adapted);
+      _lastTelegramRefresh = DateTime.now();
+      _telegramUpdates ??= telegram.updates.listen((update) {
+        final type = update.toJson()['@type']?.toString();
+        if (type == 'updateNewChat' ||
+            type == 'updateChatLastMessage' ||
+            type == 'updateChatPosition' ||
+            type == 'updateChatTitle' ||
+            type == 'updateChatPhoto') {
+          _loadTelegramChats();
+        }
+      });
+    } catch (_) {
+      // Telegram is optional; native Messenger chats remain available.
+    } finally {
+      _loadingTelegram = false;
+    }
+  }
+
+  Future<void> _refreshAll() async {
+    await Future.wait([
+      context.read<AppState>().refreshAll(),
+      _loadTelegramChats(force: true),
+    ]);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -29,6 +93,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       if (appState.chats.isEmpty) {
         appState.loadChats();
       }
+      _loadTelegramChats(force: true);
     });
   }
 
@@ -41,6 +106,16 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   Future<void> _openChat(Chat chat) async {
+    if (chat.isTelegram) {
+      await Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => TelegramChatScreen(chatId: chat.id, title: chat.title),
+        ),
+      );
+      if (!mounted) return;
+      await _loadTelegramChats(force: true);
+      return;
+    }
     await Navigator.of(context).push(
       CupertinoPageRoute(
         builder: (_) => ChatScreen(chatId: chat.id, initialChat: chat),
@@ -69,6 +144,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
   /// Долгое нажатие на строку чата: закрепить/открепить или открыть действия.
   Future<void> _showChatActions(Chat chat) async {
+    if (chat.isTelegram) return;
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -284,7 +360,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: appState.refreshAll,
+              onRefresh: _refreshAll,
               child: _buildBody(appState),
             ),
           ),
@@ -294,11 +370,11 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   Widget _buildBody(AppState appState) {
-    if (appState.loadingChats && appState.chats.isEmpty) {
+    if (appState.loadingChats && appState.combinedChats.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (appState.chatsError != null && appState.chats.isEmpty) {
+    if (appState.chatsError != null && appState.combinedChats.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
@@ -317,7 +393,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       );
     }
 
-    final chats = appState.chats;
+    final chats = appState.combinedChats;
     if (chats.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -345,10 +421,10 @@ class _ChatsScreenState extends State<ChatsScreen> {
         final chat = chats[index];
         return ChatTile(
           chat: chat,
-          draft: appState.draftFor(chat.id),
-          online: appState.isOnline(chat.peerId),
+          draft: chat.isTelegram ? null : appState.draftFor(chat.id),
+          online: chat.isTelegram ? false : appState.isOnline(chat.peerId),
           onTap: () => _openChat(chat),
-          onLongPress: () => _showChatActions(chat),
+          onLongPress: chat.isTelegram ? null : () => _showChatActions(chat),
         );
       },
     );
