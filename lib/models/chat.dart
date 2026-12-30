@@ -2,6 +2,8 @@ import 'json_utils.dart';
 
 class Chat {
   final int id;
+  /// Distinguishes backend ID namespaces (Messenger IDs vs TDLib IDs).
+  final String source;
   final String title;
   final bool isFavorites;
   final String? lastMessage;
@@ -25,6 +27,7 @@ class Chat {
 
   const Chat({
     required this.id,
+    this.source = 'messenger',
     required this.title,
     this.isFavorites = false,
     this.lastMessage,
@@ -46,6 +49,7 @@ class Chat {
   factory Chat.fromJson(Map<String, dynamic> json) {
     return Chat(
       id: jsonInt(json['id']) ?? 0,
+      source: jsonString(json['source']) ?? 'messenger',
       title: jsonString(json['title']) ?? 'Без названия',
       isFavorites: jsonBool(json['is_favorites']),
       lastMessage: jsonString(json['last_message']),
@@ -72,6 +76,7 @@ class Chat {
     chatType: 'favorites',
   );
 
+  bool get isTelegram => source == 'telegram';
   bool get isPrivate => chatType == 'private';
   bool get isGroup => chatType == 'group';
   bool get isChannel => chatType == 'channel';
@@ -91,6 +96,7 @@ class Chat {
   }) {
     return Chat(
       id: id,
+      source: source,
       title: title ?? this.title,
       isFavorites: isFavorites,
       lastMessage: lastMessage ?? this.lastMessage,

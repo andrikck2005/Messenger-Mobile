@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
@@ -722,59 +723,9 @@ class _MessageImage extends StatelessWidget {
         ? const Color(0xFF262B38)
         : const Color(0xFFEDEFF5);
 
-    return Image.network(
-      url,
-      width: imageWidth,
-      height: height,
-      fit: BoxFit.cover,
-      gaplessPlayback: true,
-      loadingBuilder: (context, child, progress) {
-        if (progress == null) return child;
-        return Container(
-          width: imageWidth,
-          height: placeholderHeight,
-          color: placeholderColor,
-          alignment: Alignment.center,
-          child: SizedBox(
-            width: 26,
-            height: 26,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.4,
-              value: progress.expectedTotalBytes != null
-                  ? progress.cumulativeBytesLoaded /
-                        progress.expectedTotalBytes!
-                  : null,
-            ),
-          ),
-        );
-      },
-      errorBuilder: (_, _, _) => Container(
-        width: imageWidth,
-        height: height ?? 160,
-        color: placeholderColor,
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.broken_image_outlined,
-              size: height == null ? 32 : 22,
-              color: textColor.withValues(alpha: 0.5),
-            ),
-            if (height == null) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Не удалось загрузить',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: textColor.withValues(alpha: 0.6),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+    final local = url.startsWith('file://') ? url.substring(7) : url;
+    if (url.startsWith('/') || url.startsWith('file://')) return Image.file(File(local),width:imageWidth,height:height,fit:BoxFit.cover,gaplessPlayback:true,errorBuilder:(_,_,_)=>Container(width:imageWidth,height:height??160,color:placeholderColor,alignment:Alignment.center,child:Icon(Icons.broken_image_outlined,color:textColor.withValues(alpha:0.5))));
+    return Image.network(url,width:imageWidth,height:height,fit:BoxFit.cover,gaplessPlayback:true,loadingBuilder:(context,child,progress){if(progress==null)return child;return Container(width:imageWidth,height:placeholderHeight,color:placeholderColor,alignment:Alignment.center,child:SizedBox(width:26,height:26,child:CircularProgressIndicator(strokeWidth:2.4,value:progress.expectedTotalBytes!=null?progress.cumulativeBytesLoaded/progress.expectedTotalBytes!:null)));},errorBuilder:(_,_,_)=>Container(width:imageWidth,height:height??160,color:placeholderColor,alignment:Alignment.center,child:Icon(Icons.broken_image_outlined,color:textColor.withValues(alpha:0.5))));
   }
 }
 

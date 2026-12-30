@@ -13,6 +13,7 @@ import '../../widgets/app_avatar.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
 import '../auth/auth_screen.dart';
+import '../telegram/telegram_screen.dart';
 import 'chat_settings_screen.dart';
 import 'customization_screen.dart';
 import 'delete_account_screen.dart';
@@ -440,6 +441,26 @@ class SettingsScreenState extends State<SettingsScreen> {
                     onTap: _addAccount,
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            const _SectionTitle('Подключения'),
+            const SizedBox(height: 6),
+            _SettingsCard(
+              child: ListTile(
+                leading: Icon(Icons.send_rounded, color: scheme.primary),
+                title: const Text(
+                  'Telegram',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  'Войти и открыть Telegram-чаты',
+                  style: TextStyle(fontSize: 12, color: subtle),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const TelegramScreen()),
+                ),
               ),
             ),
             const SizedBox(height: 22),

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../core/utils.dart';
@@ -87,12 +89,21 @@ class AppAvatar extends StatelessWidget {
                     ),
             ),
             if (imageUrl != null && imageUrl!.isNotEmpty)
-              Image.network(
-                imageUrl!,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
+              imageUrl!.startsWith('/') || imageUrl!.startsWith('file://')
+                  ? Image.file(
+                      File(imageUrl!.startsWith('file://')
+                          ? imageUrl!.substring(7)
+                          : imageUrl!),
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    )
+                  : Image.network(
+                      imageUrl!,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
           ],
         ),
       ),

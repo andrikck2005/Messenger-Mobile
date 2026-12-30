@@ -61,7 +61,7 @@ class ChatTile extends StatelessWidget {
                 name: chat.title,
                 // Сервер хранит относительный путь /uploads/... — без этого
                 // Image.network не мог загрузить аватар в списке чатов.
-                imageUrl: api.mediaUrl(chat.avatarUrl),
+                imageUrl: chat.isTelegram ? chat.avatarUrl : api.mediaUrl(chat.avatarUrl),
                 size: compact ? 44 : 54,
                 online: online,
                 showOnline: chat.isPrivate && chat.peerId != null,

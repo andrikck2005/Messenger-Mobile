@@ -21,6 +21,23 @@ class AppState extends ChangeNotifier {
   final RealtimeClient realtime;
 
   List<Chat> chats = <Chat>[];
+  List<Chat> telegramChats = <Chat>[];
+
+  /// Both backends share the existing ChatsScreen and ChatTile.
+  List<Chat> get combinedChats {
+    final result = <Chat>[...chats, ...telegramChats];
+    result.sort((a, b) {
+      if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+      return (b.lastMessageAt ?? DateTime.fromMillisecondsSinceEpoch(0))
+          .compareTo(a.lastMessageAt ?? DateTime.fromMillisecondsSinceEpoch(0));
+    });
+    return result;
+  }
+
+  void setTelegramChats(List<Chat> value) {
+    telegramChats = value;
+    notifyListeners();
+  }
   bool loadingChats = false;
   String? chatsError;
 
@@ -51,8 +68,9 @@ class AppState extends ChangeNotifier {
 
   bool get isRunning => _running;
 
-  int get unreadTotal =>
-      chats.fold<int>(0, (sum, chat) => sum + chat.unreadCount);
+  int get unreadTotal => combinedChats.fold<int>(
+        0, (sum, chat) => sum + chat.unreadCount,
+      );
 
   Chat? findChat(int chatId) {
     for (final chat in chats) {
@@ -98,6 +116,7 @@ class AppState extends ChangeNotifier {
     _refreshTimer = null;
     realtime.disconnect();
     chats = <Chat>[];
+    telegramChats = <Chat>[];
     _online = <int>{};
     _lastSeen = <int, DateTime?>{};
     loadingChats = false;
