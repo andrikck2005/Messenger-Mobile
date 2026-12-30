@@ -34,7 +34,6 @@ class _TelegramScreenState extends State<TelegramScreen> {
     super.initState();
     _telegram = context.read<TelegramClient>();
     _authSubscription = _telegram.authorizationStates.listen(_onAuthorization);
-    _updatesSubscription = _telegram.updates.listen(_onUpdate);
     _start();
   }
 
@@ -42,6 +41,7 @@ class _TelegramScreenState extends State<TelegramScreen> {
     try {
       await _telegram.initialize();
       if (!mounted) return;
+      _updatesSubscription = _telegram.updates.listen(_onUpdate);
       setState(() {
         _authorizationState = _telegram.authorizationState;
         _initializing = false;
@@ -231,7 +231,7 @@ class _TelegramScreenState extends State<TelegramScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.telegram, size: 58, color: Theme.of(context).colorScheme.primary),
+              Icon(Icons.send_rounded, size: 58, color: Theme.of(context).colorScheme.primary),
               const SizedBox(height: 18),
               Text(
                 configured ? _authTitle() : 'Нужны API credentials',
@@ -316,7 +316,7 @@ class _TelegramScreenState extends State<TelegramScreen> {
                 if (id == null) return const SizedBox.shrink();
                 return ListTile(
                   leading: CircleAvatar(
-                    child: Text(title.isEmpty ? 'T' : title.characters.first.toUpperCase()),
+                    child: Text(title.isEmpty ? 'T' : title.substring(0, 1).toUpperCase()),
                   ),
                   title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(
