@@ -227,7 +227,6 @@ class TelegramClient {
       chatId: chatId,
       inputMessageContent: td.InputMessageText(
         text: td.FormattedText(text: value, entities: const []),
-        disableWebPagePreview: false,
         clearDraft: true,
       ),
     );
