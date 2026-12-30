@@ -185,6 +185,7 @@ class TelegramClient {
     return messages;
   }
   Future<Map<String, dynamic>> getTelegramUser(int userId) async => (await _requireAuthorizedClient().api.getUser(userId: userId)).toJson();
+  Future<Map<String, dynamic>> getTelegramUserFullInfo(int userId) async => (await _requireAuthorizedClient().api.getUserFullInfo(userId: userId)).toJson();
   Future<Map<String, dynamic>> getTelegramChat(int chatId) async => (await _requireAuthorizedClient().api.getChat(chatId: chatId)).toJson();
   Future<bool> isTelegramChannel(int chatId) async {
     final chat = await _requireAuthorizedClient().api.getChat(chatId: chatId); final type = chat.toJson()['type'];
