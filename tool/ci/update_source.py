@@ -18,6 +18,7 @@ def main() -> None:
     parser.add_argument("--description", default="")
     parser.add_argument("--ipa", default="messenger.ipa")
     parser.add_argument("--source", default="source.json")
+    parser.add_argument("--download-url", required=True)
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[2]
@@ -42,6 +43,7 @@ def main() -> None:
     )
     app["versionDescription"] = description
     app["size"] = ipa_path.stat().st_size
+    app["downloadURL"] = args.download_url
 
     source_path.write_text(
         json.dumps(data, ensure_ascii=False, indent=2) + "\n",

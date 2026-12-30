@@ -10,9 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 /// Проверка обновлений Android-приложения через GitHub.
 ///
-/// Версия и APK лежат в репозитории Messenger-Mobile: sync-repo.sh обновляет
-/// pubspec.yaml, кладёт свежий messenger.apk и source.json. Приложение читает
-/// pubspec.yaml с raw.githubusercontent.com и сравнивает версию со своей.
+/// Версия хранится в pubspec.yaml, а APK публикуется как GitHub Release Asset.
 class UpdateService extends ChangeNotifier {
   static const String repository = 'andrikck2005/Messenger-Mobile';
   static const String branch = 'main';
@@ -204,7 +202,7 @@ class UpdateService extends ChangeNotifier {
 
       final request = http.Request(
         'GET',
-        Uri.parse('$_rawBase/messenger.apk?${DateTime.now().millisecondsSinceEpoch}'),
+        Uri.parse('https://github.com/$repository/releases/download/v$_remoteVersion/messenger.apk'),
       );
       final response = await client.send(request).timeout(
             const Duration(seconds: 45),
