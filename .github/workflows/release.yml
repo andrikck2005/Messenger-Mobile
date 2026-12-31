@@ -89,11 +89,23 @@ jobs:
           --build-name "${{ steps.version.outputs.name }}"
           --build-number "${{ steps.version.outputs.build }}"
 
+      - name: Подготовить APK для всех архитектур
+        run: |
+          mkdir -p build/release-apks
+          cp build/app/outputs/flutter-apk/app-*-release.apk build/release-apks/
+          flutter build apk --release
+            --dart-define=TELEGRAM_API_ID=$TELEGRAM_API_ID
+            --dart-define=TELEGRAM_API_HASH=$TELEGRAM_API_HASH
+            --build-name "${{ steps.version.outputs.name }}"
+            --build-number "${{ steps.version.outputs.build }}"
+          cp build/app/outputs/flutter-apk/app-release.apk build/release-apks/messenger.apk
+          ls -lh build/release-apks/
+
       - name: Загрузить APK
         uses: actions/upload-artifact@v5
         with:
           name: messenger-apk
-          path: build/app/outputs/flutter-apk/app-*-release.apk
+          path: build/release-apks/*.apk
           if-no-files-found: error
 
   ios:
@@ -185,9 +197,10 @@ jobs:
           BUILD: ${{ needs.android.outputs.build }}
         run: |
           mkdir -p artifacts/android artifacts/ios
-          cp artifacts/android/app-arm64-v8a-release.apk artifacts/android/messenger.apk
+          cp artifacts/android/app-arm64-v8a-release.apk artifacts/android/messenger-arm64-v8a.apk
           cp artifacts/android/app-armeabi-v7a-release.apk artifacts/android/messenger-armeabi-v7a.apk
           cp artifacts/android/app-x86_64-release.apk artifacts/android/messenger-x86_64.apk
+          ls -lh artifacts/android artifacts/ios
 
           # Для merge-коммита GitHub используем заголовок PR,
           # а не техническое название merge-коммита.
@@ -215,10 +228,10 @@ jobs:
         run: |
           tag="v${VERSION}"
           if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$tag" artifacts/android/messenger.apk artifacts/android/messenger-armeabi-v7a.apk artifacts/android/messenger-x86_64.apk artifacts/ios/messenger.ipa \
+            gh release upload "$tag" artifacts/android/messenger.apk artifacts/android/messenger-arm64-v8a.apk artifacts/android/messenger-armeabi-v7a.apk artifacts/android/messenger-x86_64.apk artifacts/ios/messenger.ipa \
               --repo "${{ github.repository }}" --clobber
           else
-            gh release create "$tag" artifacts/android/messenger.apk artifacts/android/messenger-armeabi-v7a.apk artifacts/android/messenger-x86_64.apk artifacts/ios/messenger.ipa \
+            gh release create "$tag" artifacts/android/messenger.apk artifacts/android/messenger-arm64-v8a.apk artifacts/android/messenger-armeabi-v7a.apk artifacts/android/messenger-x86_64.apk artifacts/ios/messenger.ipa \
               --repo "${{ github.repository }}" --target "${GITHUB_SHA}" \
               --title "Messenger ${VERSION}" --generate-notes --latest
           fi
