@@ -89,9 +89,7 @@ class TelegramMessageAdapter {
       replyToId: _int(reply['messageId'] ?? reply['message_id']),
       replyToNickname: _replySenderName(replyMessage),
       replyToText: _replyPreview(replyMessage),
-      editedAt: _int(raw['editDate'] ?? raw['edit_date']) case final editDate?
-          when editDate > 0 =>
-        DateTime.fromMillisecondsSinceEpoch(editDate * 1000),
+      editedAt: _date(raw['editDate'] ?? raw['edit_date']),
       forwardedFromNickname: forwardName,
       isPinned: raw['isPinned'] == true || raw['is_pinned'] == true,
       status: outgoing ? 'sent' : 'read',
@@ -339,6 +337,13 @@ class TelegramMessageAdapter {
 
   static Map<String, dynamic> _map(dynamic value) =>
       value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+  static DateTime? _date(dynamic value) {
+    final seconds = _int(value);
+    return seconds == null || seconds <= 0
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+  }
 
   static String? _string(dynamic value) {
     final result = value?.toString().trim();
