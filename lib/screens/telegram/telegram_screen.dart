@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:tdlib/tdlib.dart' as td;
 
@@ -393,6 +394,30 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => TelegramUserProfileScreen(userId: item.message.senderId)));
  }
  Future<void> _send() async {final text=_messageController.text.trim();if(text.isEmpty||_sending)return;setState(()=>_sending=true);try{await _telegram.sendTextMessage(widget.chatId,text,replyToMessageId:_replyToMessageId);_messageController.clear();if(mounted)setState(() {_replyToMessageId=null;_replyToText=null;});await _refreshHistory();}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_sending=false);}}
+ Future<void> _pickAndSendDocument() async {
+  if (_sending) return;
+  try {
+   final result = await FilePicker.platform.pickFiles(
+    type: FileType.any,
+    allowMultiple: false,
+    withData: false,
+  );
+   if (!mounted || result == null || result.files.isEmpty) return;
+   final path = result.files.single.path;
+   if (path == null || path.isEmpty) {
+    setState(() => _error = 'Не удалось получить путь к выбранному файлу.');
+    return;
+   }
+   setState(() => _sending = true);
+   await _telegram.sendTelegramDocument(widget.chatId, path);
+   await _refreshHistory();
+  } catch (error) {
+   if (mounted) setState(() => _error = error.toString());
+  } finally {
+   if (mounted) setState(() => _sending = false);
+  }
+ }
+
  Future<void> _forwardMessage(TelegramAdaptedMessage item) async {
   final chats = await _telegram.loadChats();
   if (!mounted) return;
@@ -467,5 +492,5 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
   } catch(e) {if(mounted)setState(()=>_error=e.toString());}
  }
  @override void dispose(){_updatesSubscription?.cancel();_scrollController.removeListener(_onScroll);_scrollController.dispose();_messageController.dispose();_telegram.closeChat(widget.chatId);super.dispose();}
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(titleSpacing:0,title:Row(children:[AppAvatar(name:widget.title,imageUrl:_chatAvatar,size:36),const SizedBox(width:10),Expanded(child:Text(widget.title,maxLines:1,overflow:TextOverflow.ellipsis))])),body:Column(children:[if(_error!=null)MaterialBanner(content:Text(_error!),actions:[TextButton(onPressed:()=>setState(()=>_error=null),child:const Text('Закрыть'))]),Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_messages.isEmpty?const Center(child:Text('Пока нет сообщений')):ListView.builder(controller:_scrollController,reverse:true,padding:const EdgeInsets.symmetric(vertical:10),itemCount:_messages.length+(_loadingOlder?1:0),itemBuilder:(context,index){if(index>=_messages.length)return const Padding(padding:EdgeInsets.all(14),child:Center(child:CircularProgressIndicator(strokeWidth:2)));final item=_messages[_messages.length-1-index];final older=index+1<_messages.length?_messages[_messages.length-2-index]:null;final grouped=_isGroup||_isChannel||item.senderIsChat;final showSender=(_isChannel||_isGroup)&&!item.isOutgoing&&grouped&&(older==null||older.message.senderId!=item.message.senderId);final showAvatar=(_isGroup||_isChannel)&&!item.isOutgoing&&grouped&&(index==0||_messages[_messages.length-index].message.senderId!=item.message.senderId);final avatar=AppAvatar(name:item.message.senderNickname??'Пользователь',imageUrl:item.avatarPath,size:28);final tappableAvatar=GestureDetector(onTap:item.senderIsChat?null:()=>_openSenderProfile(item),child:avatar);final leading=(!_isGroup&&!_isChannel)||item.isOutgoing?null:(_isChannel?tappableAvatar:(showAvatar?tappableAvatar:const SizedBox(width:28)));return MessageBubble(message:item.message,isMine:item.isOutgoing,showSender:showSender,isChannel:_isChannel,leadingAvatar:leading,onSenderTap:item.senderIsChat?null:()=>_openSenderProfile(item),imageUrls:item.imagePaths,showStatus:false,onLongPress:()=>_showMessageActions(item),canReact:true,onReactionTap:(emoji)=>_telegram.addTelegramReaction(widget.chatId,item.message.id,emoji));})),SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(10,6,10,10),child:Column(mainAxisSize:MainAxisSize.min,children:[if(_replyToMessageId!=null)Row(children:[const Icon(Icons.reply_rounded,size:16),const SizedBox(width:6),Expanded(child:Text(_replyToText??'Ответ',maxLines:1,overflow:TextOverflow.ellipsis)),IconButton(onPressed:()=>setState(() {_replyToMessageId=null;_replyToText=null;}),icon:const Icon(Icons.close_rounded,size:18))]),Row(children:[Expanded(child:TextField(controller:_messageController,minLines:1,maxLines:5,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(hintText:'Сообщение',border:OutlineInputBorder(),isDense:true),onSubmitted:(_)=>_send())),const SizedBox(width:8),IconButton.filled(onPressed:_sending?null:_send,icon:_sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded))])]))))]));
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(titleSpacing:0,title:Row(children:[AppAvatar(name:widget.title,imageUrl:_chatAvatar,size:36),const SizedBox(width:10),Expanded(child:Text(widget.title,maxLines:1,overflow:TextOverflow.ellipsis))])),body:Column(children:[if(_error!=null)MaterialBanner(content:Text(_error!),actions:[TextButton(onPressed:()=>setState(()=>_error=null),child:const Text('Закрыть'))]),Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_messages.isEmpty?const Center(child:Text('Пока нет сообщений')):ListView.builder(controller:_scrollController,reverse:true,padding:const EdgeInsets.symmetric(vertical:10),itemCount:_messages.length+(_loadingOlder?1:0),itemBuilder:(context,index){if(index>=_messages.length)return const Padding(padding:EdgeInsets.all(14),child:Center(child:CircularProgressIndicator(strokeWidth:2)));final item=_messages[_messages.length-1-index];final older=index+1<_messages.length?_messages[_messages.length-2-index]:null;final grouped=_isGroup||_isChannel||item.senderIsChat;final showSender=(_isChannel||_isGroup)&&!item.isOutgoing&&grouped&&(older==null||older.message.senderId!=item.message.senderId);final showAvatar=(_isGroup||_isChannel)&&!item.isOutgoing&&grouped&&(index==0||_messages[_messages.length-index].message.senderId!=item.message.senderId);final avatar=AppAvatar(name:item.message.senderNickname??'Пользователь',imageUrl:item.avatarPath,size:28);final tappableAvatar=GestureDetector(onTap:item.senderIsChat?null:()=>_openSenderProfile(item),child:avatar);final leading=(!_isGroup&&!_isChannel)||item.isOutgoing?null:(_isChannel?tappableAvatar:(showAvatar?tappableAvatar:const SizedBox(width:28)));return MessageBubble(message:item.message,isMine:item.isOutgoing,showSender:showSender,isChannel:_isChannel,leadingAvatar:leading,onSenderTap:item.senderIsChat?null:()=>_openSenderProfile(item),imageUrls:item.imagePaths,showStatus:false,onLongPress:()=>_showMessageActions(item),canReact:true,onReactionTap:(emoji)=>_telegram.addTelegramReaction(widget.chatId,item.message.id,emoji));})),SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(10,6,10,10),child:Column(mainAxisSize:MainAxisSize.min,children:[if(_replyToMessageId!=null)Row(children:[const Icon(Icons.reply_rounded,size:16),const SizedBox(width:6),Expanded(child:Text(_replyToText??'Ответ',maxLines:1,overflow:TextOverflow.ellipsis)),IconButton(onPressed:()=>setState(() {_replyToMessageId=null;_replyToText=null;}),icon:const Icon(Icons.close_rounded,size:18))]),Row(children:[IconButton(onPressed:_sending?null:_pickAndSendDocument,tooltip:'Прикрепить файл',icon:const Icon(Icons.attach_file_rounded)),Expanded(child:TextField(controller:_messageController,minLines:1,maxLines:5,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(hintText:'Сообщение',border:OutlineInputBorder(),isDense:true),onSubmitted:(_)=>_send())),const SizedBox(width:8),IconButton.filled(onPressed:_sending?null:_send,icon:_sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded))])]))))]));
 }
