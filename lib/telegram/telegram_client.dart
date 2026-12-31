@@ -278,6 +278,38 @@ class TelegramClient {
     );
   }
 
+  /// Forwards messages between Telegram chats using TDLib.
+  ///
+  /// TDLib requires message IDs in strictly increasing order and limits each
+  /// request to 100 messages. The original sender is preserved by default.
+  Future<List<Map<String, dynamic>>> forwardTelegramMessages({
+    required int fromChatId,
+    required int toChatId,
+    required List<int> messageIds,
+    bool sendCopy = false,
+    bool removeCaption = false,
+  }) async {
+    final ids = messageIds.toSet().toList()..sort();
+    if (ids.isEmpty) return const [];
+    if (ids.length > 100) {
+      throw ArgumentError.value(
+        ids.length,
+        'messageIds',
+        'at most 100 messages can be forwarded at once',
+      );
+    }
+    final result = await _requireAuthorizedClient().api.forwardMessages(
+      chatId: toChatId,
+      fromChatId: fromChatId,
+      messageIds: ids,
+      sendCopy: sendCopy,
+      removeCaption: removeCaption,
+    );
+    return result.messages
+        .map((message) => message.toJson())
+        .toList(growable: false);
+  }
+
   /// Adds a standard emoji reaction to a Telegram message.
   Future<void> addTelegramReaction(
     int chatId,
