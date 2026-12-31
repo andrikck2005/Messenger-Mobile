@@ -434,12 +434,16 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
    switch (kind) {
     case 'photo':
      await _telegram.sendTelegramPhoto(widget.chatId, path);
+     break;
     case 'video':
      await _telegram.sendTelegramVideo(widget.chatId, path);
+     break;
     case 'audio':
      await _telegram.sendTelegramAudio(widget.chatId, path);
+     break;
     case 'voice':
      await _telegram.sendTelegramVoiceNote(widget.chatId, path);
+     break;
     default:
      await _telegram.sendTelegramDocument(widget.chatId, path);
    }
