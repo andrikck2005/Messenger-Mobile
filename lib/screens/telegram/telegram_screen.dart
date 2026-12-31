@@ -531,7 +531,7 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
     'audio' || 'voice' => FileType.audio,
     _ => FileType.any,
    };
-   final result = await FilePicker.platform.pickFiles(
+   final result = await FilePicker.pickFiles(
     type: pickerType,
     allowMultiple: false,
     withData: false,
@@ -641,5 +641,211 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
   } catch(e) {if(mounted)setState(()=>_error=e.toString());}
  }
  @override void dispose(){_updatesSubscription?.cancel();_voiceUiTimer?.cancel();if(_recordingVoice)unawaited(_voiceRecorder.cancel());unawaited(_voiceRecorder.dispose());_scrollController.removeListener(_onScroll);_scrollController.dispose();_messageController.dispose();_telegram.closeChat(widget.chatId);super.dispose();}
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(titleSpacing:0,title:Row(children:[AppAvatar(name:widget.title,imageUrl:_chatAvatar,size:36),const SizedBox(width:10),Expanded(child:Text(widget.title,maxLines:1,overflow:TextOverflow.ellipsis))])),body:Column(children:[if(_error!=null)MaterialBanner(content:Text(_error!),actions:[TextButton(onPressed:()=>setState(()=>_error=null),child:const Text('Закрыть'))]),Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_messages.isEmpty?const Center(child:Text('Пока нет сообщений')):ListView.builder(controller:_scrollController,reverse:true,padding:const EdgeInsets.symmetric(vertical:10),itemCount:_messages.length+(_loadingOlder?1:0),itemBuilder:(context,index){if(index>=_messages.length)return const Padding(padding:EdgeInsets.all(14),child:Center(child:CircularProgressIndicator(strokeWidth:2)));final item=_messages[_messages.length-1-index];final older=index+1<_messages.length?_messages[_messages.length-2-index]:null;final grouped=_isGroup||_isChannel||item.senderIsChat;final showSender=(_isChannel||_isGroup)&&!item.isOutgoing&&grouped&&(older==null||older.message.senderId!=item.message.senderId);final showAvatar=(_isGroup||_isChannel)&&!item.isOutgoing&&grouped&&(index==0||_messages[_messages.length-index].message.senderId!=item.message.senderId);final avatar=AppAvatar(name:item.message.senderNickname??'Пользователь',imageUrl:item.avatarPath,size:28);final tappableAvatar=GestureDetector(onTap:item.senderIsChat?null:()=>_openSenderProfile(item),child:avatar);final leading=(!_isGroup&&!_isChannel)||item.isOutgoing?null:(_isChannel?tappableAvatar:(showAvatar?tappableAvatar:const SizedBox(width:28)));return MessageBubble(message:item.message,isMine:item.isOutgoing,showSender:showSender,isChannel:_isChannel,leadingAvatar:leading,onSenderTap:item.senderIsChat?null:()=>_openSenderProfile(item),imageUrls:item.imagePaths,showStatus:false,onLongPress:()=>_showMessageActions(item),canReact:true,onReactionTap:(emoji)=>_telegram.addTelegramReaction(widget.chatId,item.message.id,emoji));})),SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(10,6,10,10),child:Column(mainAxisSize:MainAxisSize.min,children:[if(_replyToMessageId!=null)Row(children:[const Icon(Icons.reply_rounded,size:16),const SizedBox(width:6),Expanded(child:Text(_replyToText??'Ответ',maxLines:1,overflow:TextOverflow.ellipsis)),IconButton(onPressed:()=>setState(() {_replyToMessageId=null;_replyToText=null;}),icon:const Icon(Icons.close_rounded,size:18))]),Row(children:[IconButton(onPressed:_sending||_recordingVoice?null:_pickAndSendDocument,tooltip:'Прикрепить файл',icon:const Icon(Icons.attach_file_rounded)),if(_recordingVoice)Expanded(child:Row(children:[Icon(Icons.circle,color:_cancelVoice?Theme.of(context).colorScheme.error:Colors.red,size:10),const SizedBox(width:8),Text(_cancelVoice?'Отпустите, чтобы отменить':'Запись голосового  ${_voiceStopwatch.elapsed.inMinutes.toString().padLeft(2,'0')}:${(_voiceStopwatch.elapsed.inSeconds%60).toString().padLeft(2,'0')}',style:TextStyle(color:_cancelVoice?Theme.of(context).colorScheme.error:null)),const Spacer(),const Icon(Icons.chevron_left_rounded)]))else Expanded(child:TextField(controller:_messageController,minLines:1,maxLines:5,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(hintText:'Сообщение',border:OutlineInputBorder(),isDense:true),onChanged:(_) { if (mounted) setState(() {}); },onSubmitted:(_)=>_send())),const SizedBox(width:8),if(_messageController.text.trim().isEmpty&&!_recordingVoice)_voiceRecordButton()else IconButton.filled(onPressed:_sending||_recordingVoice?null:_send,icon:_sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded))])]))))]));
+ @override
+ Widget build(BuildContext context) {
+  final theme = Theme.of(context);
+  return Scaffold(
+   appBar: AppBar(
+    titleSpacing: 0,
+    title: Row(
+     children: [
+      AppAvatar(name: widget.title, imageUrl: _chatAvatar, size: 36),
+      const SizedBox(width: 10),
+      Expanded(
+       child: Text(
+        widget.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+       ),
+      ),
+     ],
+    ),
+   ),
+   body: Column(
+    children: [
+     if (_error != null)
+      MaterialBanner(
+       content: Text(_error!),
+       actions: [
+        TextButton(
+         onPressed: () => setState(() => _error = null),
+         child: const Text('Закрыть'),
+        ),
+       ],
+      ),
+     Expanded(
+      child: _loading
+       ? const Center(child: CircularProgressIndicator())
+       : _messages.isEmpty
+        ? const Center(child: Text('Пока нет сообщений'))
+        : ListView.builder(
+         controller: _scrollController,
+         reverse: true,
+         padding: const EdgeInsets.symmetric(vertical: 10),
+         itemCount: _messages.length + (_loadingOlder ? 1 : 0),
+         itemBuilder: (context, index) {
+          if (index >= _messages.length) {
+           return const Padding(
+            padding: EdgeInsets.all(14),
+            child: Center(
+             child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+           );
+          }
+          final item = _messages[_messages.length - 1 - index];
+          final older = index + 1 < _messages.length
+           ? _messages[_messages.length - 2 - index]
+           : null;
+          final grouped = _isGroup || _isChannel || item.senderIsChat;
+          final showSender = (_isChannel || _isGroup) &&
+           !item.isOutgoing &&
+           grouped &&
+           (older == null ||
+            older.message.senderId != item.message.senderId);
+          final showAvatar = (_isGroup || _isChannel) &&
+           !item.isOutgoing &&
+           grouped &&
+           (index == 0 ||
+            _messages[_messages.length - index].message.senderId !=
+             item.message.senderId);
+          final avatar = AppAvatar(
+           name: item.message.senderNickname ?? 'Пользователь',
+           imageUrl: item.avatarPath,
+           size: 28,
+          );
+          final tappableAvatar = GestureDetector(
+           onTap: item.senderIsChat ? null : () => _openSenderProfile(item),
+           child: avatar,
+          );
+          final leading = (!_isGroup && !_isChannel) || item.isOutgoing
+           ? null
+           : (_isChannel
+             ? tappableAvatar
+             : (showAvatar ? tappableAvatar : const SizedBox(width: 28)));
+          return MessageBubble(
+           message: item.message,
+           isMine: item.isOutgoing,
+           showSender: showSender,
+           isChannel: _isChannel,
+           leadingAvatar: leading,
+           onSenderTap: item.senderIsChat
+            ? null
+            : () => _openSenderProfile(item),
+           imageUrls: item.imagePaths,
+           showStatus: false,
+           onLongPress: () => _showMessageActions(item),
+           canReact: true,
+           onReactionTap: (emoji) =>
+            _telegram.addTelegramReaction(
+             widget.chatId,
+             item.message.id,
+             emoji,
+            ),
+          );
+         },
+        ),
+     ),
+     SafeArea(
+      top: false,
+      child: Padding(
+       padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+       child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+         if (_replyToMessageId != null)
+          Row(
+           children: [
+            const Icon(Icons.reply_rounded, size: 16),
+            const SizedBox(width: 6),
+            Expanded(
+             child: Text(
+              _replyToText ?? 'Ответ',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+             ),
+            ),
+            IconButton(
+             onPressed: () => setState(() {
+              _replyToMessageId = null;
+              _replyToText = null;
+             }),
+             icon: const Icon(Icons.close_rounded, size: 18),
+            ),
+           ],
+          ),
+         Row(
+          children: [
+           IconButton(
+            onPressed: _sending || _recordingVoice
+             ? null
+             : _pickAndSendDocument,
+            tooltip: 'Прикрепить файл',
+            icon: const Icon(Icons.attach_file_rounded),
+           ),
+           if (_recordingVoice)
+            Expanded(
+             child: Row(
+              children: [
+               Icon(
+                Icons.circle,
+                color: _cancelVoice ? theme.colorScheme.error : Colors.red,
+                size: 10,
+               ),
+               const SizedBox(width: 8),
+               Text(
+                _cancelVoice
+                 ? 'Отпустите, чтобы отменить'
+                 : 'Запись голосового  ${_voiceStopwatch.elapsed.inMinutes.toString().padLeft(2, '0')}:${(_voiceStopwatch.elapsed.inSeconds % 60).toString().padLeft(2, '0')}',
+                style: TextStyle(
+                 color: _cancelVoice ? theme.colorScheme.error : null,
+                ),
+               ),
+               const Spacer(),
+               const Icon(Icons.chevron_left_rounded),
+              ],
+             ),
+            )
+           else
+            Expanded(
+             child: TextField(
+              controller: _messageController,
+              minLines: 1,
+              maxLines: 5,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+               hintText: 'Сообщение',
+               border: OutlineInputBorder(),
+               isDense: true,
+              ),
+              onChanged: (_) {
+               if (mounted) setState(() {});
+              },
+              onSubmitted: (_) => _send(),
+             ),
+            ),
+           const SizedBox(width: 8),
+           if (_messageController.text.trim().isEmpty && !_recordingVoice)
+            _voiceRecordButton()
+           else
+            IconButton.filled(
+             onPressed: _sending || _recordingVoice ? null : _send,
+             icon: _sending
+              ? const SizedBox(
+                 width: 18,
+                 height: 18,
+                 child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.send_rounded),
+            ),
+          ],
+         ),
+        ],
+       ),
+      ),
+     ),
+    ],
+   ),
+  );
+ }
+
 }
