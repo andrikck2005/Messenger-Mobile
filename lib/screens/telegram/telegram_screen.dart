@@ -393,10 +393,52 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => TelegramUserProfileScreen(userId: item.message.senderId)));
  }
  Future<void> _send() async {final text=_messageController.text.trim();if(text.isEmpty||_sending)return;setState(()=>_sending=true);try{await _telegram.sendTextMessage(widget.chatId,text,replyToMessageId:_replyToMessageId);_messageController.clear();if(mounted)setState(() {_replyToMessageId=null;_replyToText=null;});await _refreshHistory();}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_sending=false);}}
+ Future<void> _forwardMessage(TelegramAdaptedMessage item) async {
+  final chats = await _telegram.loadChats();
+  if (!mounted) return;
+  final destination = await showModalBottomSheet<int>(
+   context: context,
+   isScrollControlled: true,
+   builder: (sheetContext) => SafeArea(
+    child: SizedBox(
+     height: MediaQuery.of(sheetContext).size.height * 0.65,
+     child: Column(children: [
+      const ListTile(title: Text('Переслать в чат')),
+      Expanded(child: ListView.builder(
+       itemCount: chats.length,
+       itemBuilder: (context, index) {
+        final chat = chats[index];
+        final id = (chat['id'] as num?)?.toInt();
+        if (id == null || id == widget.chatId) return const SizedBox.shrink();
+        return ListTile(
+         leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+         title: Text(chat['title']?.toString() ?? 'Telegram'),
+         onTap: () => Navigator.pop(sheetContext, id),
+        );
+       },
+      )),
+     ]),
+    ),
+   ),
+  );
+  if (!mounted || destination == null) return;
+  await _telegram.forwardTelegramMessages(
+   fromChatId: widget.chatId,
+   toChatId: destination,
+   messageIds: [item.message.id],
+  );
+  if (mounted) {
+   ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content: Text('Сообщение переслано')),
+   );
+  }
+ }
+
  Future<void> _showMessageActions(TelegramAdaptedMessage item) async {
   final action=await showModalBottomSheet<String>(context:context,builder:(sheetContext)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
    ListTile(leading:const Icon(Icons.reply_rounded),title:const Text('Ответить'),onTap:()=>Navigator.pop(sheetContext,'reply')),
    ListTile(leading:const Icon(Icons.add_reaction_outlined),title:const Text('Поставить реакцию'),onTap:()=>Navigator.pop(sheetContext,'reaction')),
+   ListTile(leading:const Icon(Icons.forward_rounded),title:const Text('Переслать'),onTap:()=>Navigator.pop(sheetContext,'forward')),
    if(item.isOutgoing) ListTile(leading:const Icon(Icons.edit_outlined),title:const Text('Изменить текст'),onTap:()=>Navigator.pop(sheetContext,'edit')),
    ListTile(leading:const Icon(Icons.delete_outline),title:const Text('Удалить'),onTap:()=>Navigator.pop(sheetContext,'delete')),
   ])));
@@ -404,6 +446,8 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
   try {
    if(action=='reply') {
     setState(() {_replyToMessageId=item.message.id;_replyToText=item.message.quoteText;});
+   } else if(action=='forward') {
+    await _forwardMessage(item);
    } else if(action=='reaction') {
     await _telegram.addTelegramReaction(widget.chatId,item.message.id,'👍');
     await _refreshHistory();
