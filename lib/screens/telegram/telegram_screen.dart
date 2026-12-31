@@ -414,7 +414,7 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
     final controller=TextEditingController(text:item.message.text??'');
     final value=await showDialog<String>(context:context,builder:(dialogContext)=>AlertDialog(
      title:const Text('Изменить сообщение'),
-     content:TextField(controller:controller autofocus:true,maxLines:5),
+     content:TextField(controller:controller,autofocus:true,maxLines:5),
      actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Отмена')),TextButton(onPressed:()=>Navigator.pop(dialogContext,controller.text),child:const Text('Сохранить'))],
     ));
     controller.dispose();
