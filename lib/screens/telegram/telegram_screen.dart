@@ -531,13 +531,9 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
     'audio' || 'voice' => FileType.audio,
     _ => FileType.any,
    };
-   final result = await FilePicker.pickFiles(
-    type: pickerType,
-    allowMultiple: false,
-    withData: false,
-  );
-   if (!mounted || result == null || result.files.isEmpty) return;
-   final path = result.files.single.path;
+   final file = await FilePicker.pickFile(type: pickerType);
+   if (!mounted || file == null) return;
+   final path = file.path;
    if (path == null || path.isEmpty) {
     setState(() => _error = 'Не удалось получить путь к выбранному файлу.');
     return;
