@@ -1,0 +1,68 @@
+name: Validate Mobile Builds
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.47.1'
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+      TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+      - name: Build Android APKs
+        run: |
+          flutter build apk --release --split-per-abi \
+            --dart-define=TELEGRAM_API_ID=$TELEGRAM_API_ID \
+            --dart-define=TELEGRAM_API_HASH=$TELEGRAM_API_HASH
+
+  ios:
+    runs-on: macos-latest
+    env:
+      TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+      TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+      - name: Build iOS
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=TELEGRAM_API_ID=$TELEGRAM_API_ID \
+            --dart-define=TELEGRAM_API_HASH=$TELEGRAM_API_HASH
