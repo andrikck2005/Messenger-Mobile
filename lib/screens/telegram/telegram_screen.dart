@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
@@ -379,8 +381,8 @@ class _TelegramScreenState extends State<TelegramScreen> {
 
 class TelegramChatScreen extends StatefulWidget { final int chatId; final String title; const TelegramChatScreen({super.key,required this.chatId,required this.title}); @override State<TelegramChatScreen> createState()=>_TelegramChatScreenState(); }
 class _TelegramChatScreenState extends State<TelegramChatScreen> {
- late final TelegramClient _telegram; late final TelegramMessageAdapter _adapter; final _messageController=TextEditingController(); final _scrollController=ScrollController(); StreamSubscription<td.Update>? _updatesSubscription; final List<TelegramAdaptedMessage> _messages=[];
- bool _loading=true,_loadingOlder=false,_hasMore=true,_sending=false,_refreshing=false,_isChannel=false,_isGroup=false; String? _error,_chatAvatar; int? _replyToMessageId; String? _replyToText; int get _oldestMessageId=>_messages.isEmpty?0:_messages.first.message.id;
+ late final TelegramClient _telegram; late final TelegramMessageAdapter _adapter; final _messageController=TextEditingController(); final _scrollController=ScrollController(); final _voiceRecorder=AudioRecorder(); StreamSubscription<td.Update>? _updatesSubscription; Timer? _voiceUiTimer; final Stopwatch _voiceStopwatch=Stopwatch(); final List<TelegramAdaptedMessage> _messages=[];
+ bool _loading=true,_loadingOlder=false,_hasMore=true,_sending=false,_refreshing=false,_isChannel=false,_isGroup=false,_recordingVoice=false,_cancelVoice=false; String? _error,_chatAvatar; int? _replyToMessageId; String? _replyToText; int get _oldestMessageId=>_messages.isEmpty?0:_messages.first.message.id;
  @override void initState(){super.initState();_telegram=context.read<TelegramClient>();_adapter=TelegramMessageAdapter(_telegram);_scrollController.addListener(_onScroll);_updatesSubscription=_telegram.updates.listen(_onUpdate);_openChat();_loadHistory();}
  Future<void> _openChat() async {try{await _telegram.openChat(widget.chatId);final raw=await _telegram.getTelegramChat(widget.chatId);final photo=raw['photo'];final small=photo is Map?photo['small']:null;final fid=small is Map?(small['id'] as num?)?.toInt():null;final channel=await _telegram.isTelegramChannel(widget.chatId);final group=await _telegram.isTelegramGroup(widget.chatId);final avatar=fid==null?null:await _telegram.downloadTelegramFile(fid);if(mounted)setState(() {_isChannel=channel;_isGroup=group;_chatAvatar=avatar;});}catch(_){}}
  void _onScroll(){if(_scrollController.hasClients&&_scrollController.position.pixels>=_scrollController.position.maxScrollExtent-160)_loadOlder();}
@@ -394,6 +396,112 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => TelegramUserProfileScreen(userId: item.message.senderId)));
  }
  Future<void> _send() async {final text=_messageController.text.trim();if(text.isEmpty||_sending)return;setState(()=>_sending=true);try{await _telegram.sendTextMessage(widget.chatId,text,replyToMessageId:_replyToMessageId);_messageController.clear();if(mounted)setState(() {_replyToMessageId=null;_replyToText=null;});await _refreshHistory();}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_sending=false);}}
+ Future<void> _startVoiceRecording() async {
+  if (_sending || _recordingVoice) return;
+  try {
+   final permitted = await _voiceRecorder.hasPermission();
+   if (!permitted) {
+    if (mounted) setState(() => _error = 'Нет доступа к микрофону. Разрешите запись звука в настройках устройства.');
+    return;
+   }
+   final directory = await getTemporaryDirectory();
+   final path = '${directory.path}/telegram_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+   await _voiceRecorder.start(
+    const RecordConfig(
+     encoder: AudioEncoder.aacLc,
+     bitRate: 64000,
+     sampleRate: 48000,
+     numChannels: 1,
+     autoGain: true,
+     echoCancel: true,
+     noiseSuppress: true,
+    ),
+    path: path,
+   );
+   _voiceStopwatch
+    ..reset()
+    ..start();
+   if (!mounted) {
+    await _voiceRecorder.cancel();
+    return;
+   }
+   setState(() {
+    _recordingVoice = true;
+    _cancelVoice = false;
+   });
+   _voiceUiTimer?.cancel();
+   _voiceUiTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+    if (mounted) setState(() {});
+   });
+  } catch (error) {
+   if (mounted) setState(() => _error = 'Не удалось начать запись: $error');
+  }
+ }
+
+ void _moveVoiceRecording(LongPressMoveUpdateDetails details) {
+  if (!_recordingVoice) return;
+  final shouldCancel = details.localOffsetFromOrigin.dx < -90;
+  if (shouldCancel != _cancelVoice) {
+   setState(() => _cancelVoice = shouldCancel);
+  }
+ }
+
+ Future<void> _finishVoiceRecording({required bool cancel}) async {
+  if (!_recordingVoice) return;
+  _voiceUiTimer?.cancel();
+  _voiceUiTimer = null;
+  _voiceStopwatch.stop();
+  final duration = _voiceStopwatch.elapsed.inSeconds.clamp(1, 3599);
+  setState(() {
+   _recordingVoice = false;
+   _cancelVoice = false;
+   _sending = !cancel;
+  });
+  try {
+   if (cancel) {
+    await _voiceRecorder.cancel();
+    return;
+   }
+   final path = await _voiceRecorder.stop();
+   if (path == null || path.isEmpty) {
+    throw StateError('Запись не сохранилась.');
+   }
+   await _telegram.sendTelegramVoiceNote(
+    widget.chatId,
+    path,
+    durationSeconds: duration,
+   );
+   await _refreshHistory();
+  } catch (error) {
+   if (mounted) setState(() => _error = 'Не удалось отправить голосовое: $error');
+  } finally {
+   if (mounted) setState(() => _sending = false);
+  }
+ }
+
+ Widget _voiceRecordButton() {
+  return GestureDetector(
+   onLongPressStart: (_) => _startVoiceRecording(),
+   onLongPressMoveUpdate: _moveVoiceRecording,
+   onLongPressEnd: (_) => _finishVoiceRecording(cancel: _cancelVoice),
+   child: Tooltip(
+    message: 'Удерживайте для записи, сдвиньте влево для отмены',
+    child: CircleAvatar(
+     radius: 24,
+     backgroundColor: _recordingVoice
+      ? Theme.of(context).colorScheme.error
+      : Theme.of(context).colorScheme.primary,
+     child: Icon(
+      _recordingVoice
+       ? (_cancelVoice ? Icons.delete_outline_rounded : Icons.mic_rounded)
+       : Icons.mic_none_rounded,
+      color: Theme.of(context).colorScheme.onPrimary,
+     ),
+    ),
+   ),
+  );
+ }
+
  Future<void> _pickAndSendDocument() async {
   if (_sending) return;
   final kind = await showModalBottomSheet<String>(
@@ -528,6 +636,6 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
    }
   } catch(e) {if(mounted)setState(()=>_error=e.toString());}
  }
- @override void dispose(){_updatesSubscription?.cancel();_scrollController.removeListener(_onScroll);_scrollController.dispose();_messageController.dispose();_telegram.closeChat(widget.chatId);super.dispose();}
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(titleSpacing:0,title:Row(children:[AppAvatar(name:widget.title,imageUrl:_chatAvatar,size:36),const SizedBox(width:10),Expanded(child:Text(widget.title,maxLines:1,overflow:TextOverflow.ellipsis))])),body:Column(children:[if(_error!=null)MaterialBanner(content:Text(_error!),actions:[TextButton(onPressed:()=>setState(()=>_error=null),child:const Text('Закрыть'))]),Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_messages.isEmpty?const Center(child:Text('Пока нет сообщений')):ListView.builder(controller:_scrollController,reverse:true,padding:const EdgeInsets.symmetric(vertical:10),itemCount:_messages.length+(_loadingOlder?1:0),itemBuilder:(context,index){if(index>=_messages.length)return const Padding(padding:EdgeInsets.all(14),child:Center(child:CircularProgressIndicator(strokeWidth:2)));final item=_messages[_messages.length-1-index];final older=index+1<_messages.length?_messages[_messages.length-2-index]:null;final grouped=_isGroup||_isChannel||item.senderIsChat;final showSender=(_isChannel||_isGroup)&&!item.isOutgoing&&grouped&&(older==null||older.message.senderId!=item.message.senderId);final showAvatar=(_isGroup||_isChannel)&&!item.isOutgoing&&grouped&&(index==0||_messages[_messages.length-index].message.senderId!=item.message.senderId);final avatar=AppAvatar(name:item.message.senderNickname??'Пользователь',imageUrl:item.avatarPath,size:28);final tappableAvatar=GestureDetector(onTap:item.senderIsChat?null:()=>_openSenderProfile(item),child:avatar);final leading=(!_isGroup&&!_isChannel)||item.isOutgoing?null:(_isChannel?tappableAvatar:(showAvatar?tappableAvatar:const SizedBox(width:28)));return MessageBubble(message:item.message,isMine:item.isOutgoing,showSender:showSender,isChannel:_isChannel,leadingAvatar:leading,onSenderTap:item.senderIsChat?null:()=>_openSenderProfile(item),imageUrls:item.imagePaths,showStatus:false,onLongPress:()=>_showMessageActions(item),canReact:true,onReactionTap:(emoji)=>_telegram.addTelegramReaction(widget.chatId,item.message.id,emoji));})),SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(10,6,10,10),child:Column(mainAxisSize:MainAxisSize.min,children:[if(_replyToMessageId!=null)Row(children:[const Icon(Icons.reply_rounded,size:16),const SizedBox(width:6),Expanded(child:Text(_replyToText??'Ответ',maxLines:1,overflow:TextOverflow.ellipsis)),IconButton(onPressed:()=>setState(() {_replyToMessageId=null;_replyToText=null;}),icon:const Icon(Icons.close_rounded,size:18))]),Row(children:[IconButton(onPressed:_sending?null:_pickAndSendDocument,tooltip:'Прикрепить файл',icon:const Icon(Icons.attach_file_rounded)),Expanded(child:TextField(controller:_messageController,minLines:1,maxLines:5,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(hintText:'Сообщение',border:OutlineInputBorder(),isDense:true),onSubmitted:(_)=>_send())),const SizedBox(width:8),IconButton.filled(onPressed:_sending?null:_send,icon:_sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded))])]))))]));
+ @override void dispose(){_updatesSubscription?.cancel();_voiceUiTimer?.cancel();if(_recordingVoice)unawaited(_voiceRecorder.cancel());unawaited(_voiceRecorder.dispose());_scrollController.removeListener(_onScroll);_scrollController.dispose();_messageController.dispose();_telegram.closeChat(widget.chatId);super.dispose();}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(titleSpacing:0,title:Row(children:[AppAvatar(name:widget.title,imageUrl:_chatAvatar,size:36),const SizedBox(width:10),Expanded(child:Text(widget.title,maxLines:1,overflow:TextOverflow.ellipsis))])),body:Column(children:[if(_error!=null)MaterialBanner(content:Text(_error!),actions:[TextButton(onPressed:()=>setState(()=>_error=null),child:const Text('Закрыть'))]),Expanded(child:_loading?const Center(child:CircularProgressIndicator()):_messages.isEmpty?const Center(child:Text('Пока нет сообщений')):ListView.builder(controller:_scrollController,reverse:true,padding:const EdgeInsets.symmetric(vertical:10),itemCount:_messages.length+(_loadingOlder?1:0),itemBuilder:(context,index){if(index>=_messages.length)return const Padding(padding:EdgeInsets.all(14),child:Center(child:CircularProgressIndicator(strokeWidth:2)));final item=_messages[_messages.length-1-index];final older=index+1<_messages.length?_messages[_messages.length-2-index]:null;final grouped=_isGroup||_isChannel||item.senderIsChat;final showSender=(_isChannel||_isGroup)&&!item.isOutgoing&&grouped&&(older==null||older.message.senderId!=item.message.senderId);final showAvatar=(_isGroup||_isChannel)&&!item.isOutgoing&&grouped&&(index==0||_messages[_messages.length-index].message.senderId!=item.message.senderId);final avatar=AppAvatar(name:item.message.senderNickname??'Пользователь',imageUrl:item.avatarPath,size:28);final tappableAvatar=GestureDetector(onTap:item.senderIsChat?null:()=>_openSenderProfile(item),child:avatar);final leading=(!_isGroup&&!_isChannel)||item.isOutgoing?null:(_isChannel?tappableAvatar:(showAvatar?tappableAvatar:const SizedBox(width:28)));return MessageBubble(message:item.message,isMine:item.isOutgoing,showSender:showSender,isChannel:_isChannel,leadingAvatar:leading,onSenderTap:item.senderIsChat?null:()=>_openSenderProfile(item),imageUrls:item.imagePaths,showStatus:false,onLongPress:()=>_showMessageActions(item),canReact:true,onReactionTap:(emoji)=>_telegram.addTelegramReaction(widget.chatId,item.message.id,emoji));})),SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(10,6,10,10),child:Column(mainAxisSize:MainAxisSize.min,children:[if(_replyToMessageId!=null)Row(children:[const Icon(Icons.reply_rounded,size:16),const SizedBox(width:6),Expanded(child:Text(_replyToText??'Ответ',maxLines:1,overflow:TextOverflow.ellipsis)),IconButton(onPressed:()=>setState(() {_replyToMessageId=null;_replyToText=null;}),icon:const Icon(Icons.close_rounded,size:18))]),Row(children:[IconButton(onPressed:_sending||_recordingVoice?null:_pickAndSendDocument,tooltip:'Прикрепить файл',icon:const Icon(Icons.attach_file_rounded)),if(_recordingVoice)Expanded(child:Row(children:[Icon(Icons.circle,color:_cancelVoice?Theme.of(context).colorScheme.error:Colors.red,size:10),const SizedBox(width:8),Text(_cancelVoice?'Отпустите, чтобы отменить':'Запись голосового  ${_voiceStopwatch.elapsed.inMinutes.toString().padLeft(2,'0')}:${(_voiceStopwatch.elapsed.inSeconds%60).toString().padLeft(2,'0')}',style:TextStyle(color:_cancelVoice?Theme.of(context).colorScheme.error:null)),const Spacer(),const Icon(Icons.chevron_left_rounded)]))else Expanded(child:TextField(controller:_messageController,minLines:1,maxLines:5,textCapitalization:TextCapitalization.sentences,decoration:const InputDecoration(hintText:'Сообщение',border:OutlineInputBorder(),isDense:true),onSubmitted:(_)=>_send())),const SizedBox(width:8),if(_messageController.text.trim().isEmpty&&!_recordingVoice)_voiceRecordButton()else IconButton.filled(onPressed:_sending||_recordingVoice?null:_send,icon:_sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded))])]))))]));
 }
