@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -200,9 +201,17 @@ class UpdateService extends ChangeNotifier {
         await file.delete();
       }
 
+      final assetName = switch (Abi.current()) {
+        Abi.androidArm64 => 'messenger-arm64-v8a.apk',
+        Abi.androidArm => 'messenger-armeabi-v7a.apk',
+        Abi.androidX64 => 'messenger-x86_64.apk',
+        _ => 'messenger.apk',
+      };
       final request = http.Request(
         'GET',
-        Uri.parse('https://github.com/$repository/releases/download/v$_remoteVersion/messenger.apk'),
+        Uri.parse(
+          'https://github.com/$repository/releases/download/v$_remoteVersion/$assetName',
+        ),
       );
       final response = await client.send(request).timeout(
             const Duration(seconds: 45),
