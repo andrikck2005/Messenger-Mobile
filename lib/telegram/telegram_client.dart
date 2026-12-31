@@ -243,6 +243,30 @@ class TelegramClient {
     return message.toJson();
   }
 
+  /// Sends a local file as a Telegram document.
+  /// The file must remain available until TDLib finishes uploading it.
+  Future<Map<String, dynamic>> sendTelegramDocument(
+    int chatId,
+    String filePath, {
+    String? caption,
+  }) async {
+    final path = filePath.trim();
+    if (path.isEmpty || !File(path).existsSync()) {
+      throw ArgumentError.value(filePath, 'filePath', 'file does not exist');
+    }
+    final message = await _requireAuthorizedClient().api.sendMessage(
+      chatId: chatId,
+      inputMessageContent: td.InputMessageDocument(
+        document: td.InputFileLocal(path: path),
+        disableContentTypeDetection: false,
+        caption: caption == null || caption.trim().isEmpty
+            ? null
+            : td.FormattedText(text: caption.trim(), entities: const []),
+      ),
+    );
+    return message.toJson();
+  }
+
   /// Edits a text message. TDLib enforces ownership and chat permissions.
   Future<Map<String, dynamic>> editTextMessage(
     int chatId,
