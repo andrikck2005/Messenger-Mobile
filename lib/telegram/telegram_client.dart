@@ -214,23 +214,104 @@ class TelegramClient {
     )).isChannel;
   }
 
-  /// Sends plain text through TDLib. Media and rich message actions are added
-  /// in later integration steps after the basic account flow is verified.
+  /// Sends a text message, optionally replying to another message in the chat.
   Future<Map<String, dynamic>> sendTextMessage(
     int chatId,
-    String text,
-  ) async {
+    String text, {
+    int? replyToMessageId,
+  }) async {
     final value = text.trim();
-    if (value.isEmpty) throw ArgumentError.value(text, 'text', 'must not be empty');
+    if (value.isEmpty) {
+      throw ArgumentError.value(text, 'text', 'must not be empty');
+    }
     final client = _requireAuthorizedClient();
+    final replyTo = replyToMessageId == null
+        ? null
+        : td.InputMessageReplyToMessage(
+            messageId: replyToMessageId,
+            checklistTaskId: 0,
+            pollOptionId: '',
+          );
     final message = await client.api.sendMessage(
       chatId: chatId,
+      replyTo: replyTo,
       inputMessageContent: td.InputMessageText(
         text: td.FormattedText(text: value, entities: const []),
         clearDraft: true,
       ),
     );
     return message.toJson();
+  }
+
+  /// Edits a text message. TDLib enforces ownership and chat permissions.
+  Future<Map<String, dynamic>> editTextMessage(
+    int chatId,
+    int messageId,
+    String text,
+  ) async {
+    final value = text.trim();
+    if (value.isEmpty) {
+      throw ArgumentError.value(text, 'text', 'must not be empty');
+    }
+    final message = await _requireAuthorizedClient().api.editMessageText(
+      chatId: chatId,
+      messageId: messageId,
+      inputMessageContent: td.InputMessageText(
+        text: td.FormattedText(text: value, entities: const []),
+        clearDraft: false,
+      ),
+    );
+    return message.toJson();
+  }
+
+  /// Deletes messages according to Telegram's own permission checks.
+  Future<void> deleteTelegramMessages(
+    int chatId,
+    List<int> messageIds, {
+    bool revoke = true,
+  }) async {
+    if (messageIds.isEmpty) return;
+    await _requireAuthorizedClient().api.deleteMessages(
+      chatId: chatId,
+      messageIds: messageIds,
+      revoke: revoke,
+    );
+  }
+
+  /// Adds a standard emoji reaction to a Telegram message.
+  Future<void> addTelegramReaction(
+    int chatId,
+    int messageId,
+    String emoji,
+  ) async {
+    final value = emoji.trim();
+    if (value.isEmpty) {
+      throw ArgumentError.value(emoji, 'emoji', 'must not be empty');
+    }
+    await _requireAuthorizedClient().api.addMessageReaction(
+      chatId: chatId,
+      messageId: messageId,
+      reactionType: td.ReactionTypeEmoji(emoji: value),
+      isBig: false,
+      updateRecentReactions: true,
+    );
+  }
+
+  /// Removes the current account's selected standard emoji reaction.
+  Future<void> removeTelegramReaction(
+    int chatId,
+    int messageId,
+    String emoji,
+  ) async {
+    final value = emoji.trim();
+    if (value.isEmpty) {
+      throw ArgumentError.value(emoji, 'emoji', 'must not be empty');
+    }
+    await _requireAuthorizedClient().api.removeMessageReaction(
+      chatId: chatId,
+      messageId: messageId,
+      reactionType: td.ReactionTypeEmoji(emoji: value),
+    );
   }
 
   td.TdClient _requireAuthorizedClient() {
