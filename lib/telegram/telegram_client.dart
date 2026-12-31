@@ -214,23 +214,271 @@ class TelegramClient {
     )).isChannel;
   }
 
-  /// Sends plain text through TDLib. Media and rich message actions are added
-  /// in later integration steps after the basic account flow is verified.
+  /// Sends a text message, optionally replying to another message in the chat.
   Future<Map<String, dynamic>> sendTextMessage(
     int chatId,
-    String text,
-  ) async {
+    String text, {
+    int? replyToMessageId,
+  }) async {
     final value = text.trim();
-    if (value.isEmpty) throw ArgumentError.value(text, 'text', 'must not be empty');
+    if (value.isEmpty) {
+      throw ArgumentError.value(text, 'text', 'must not be empty');
+    }
     final client = _requireAuthorizedClient();
+    final replyTo = replyToMessageId == null
+        ? null
+        : td.InputMessageReplyToMessage(
+            messageId: replyToMessageId,
+            checklistTaskId: 0,
+            pollOptionId: '',
+          );
     final message = await client.api.sendMessage(
       chatId: chatId,
+      replyTo: replyTo,
       inputMessageContent: td.InputMessageText(
         text: td.FormattedText(text: value, entities: const []),
         clearDraft: true,
       ),
     );
     return message.toJson();
+  }
+
+  td.FormattedText? _caption(String? value) {
+    final text = value?.trim() ?? '';
+    return text.isEmpty ? null : td.FormattedText(text: text, entities: const []);
+  }
+
+  void _validateLocalFile(String filePath) {
+    final path = filePath.trim();
+    if (path.isEmpty || !File(path).existsSync()) {
+      throw ArgumentError.value(filePath, 'filePath', 'file does not exist');
+    }
+  }
+
+  Future<Map<String, dynamic>> _sendMedia(
+    int chatId,
+    td.InputMessageContent content,
+  ) async {
+    final message = await _requireAuthorizedClient().api.sendMessage(
+      chatId: chatId,
+      inputMessageContent: content,
+    );
+    return message.toJson();
+  }
+
+  /// Sends an image using Telegram's photo message type.
+  Future<Map<String, dynamic>> sendTelegramPhoto(
+    int chatId,
+    String filePath, {
+    String? caption,
+  }) async {
+    _validateLocalFile(filePath);
+    return _sendMedia(
+      chatId,
+      td.InputMessagePhoto(
+        photo: td.InputFileLocal(path: filePath.trim()),
+        thumbnail: null,
+        addedStickerFileIds: const [],
+        width: 0,
+        height: 0,
+        caption: _caption(caption),
+        showCaptionAboveMedia: false,
+        selfDestructType: null,
+        hasSpoiler: false,
+      ),
+    );
+  }
+
+  /// Sends a video using Telegram's native video message type.
+  Future<Map<String, dynamic>> sendTelegramVideo(
+    int chatId,
+    String filePath, {
+    String? caption,
+  }) async {
+    _validateLocalFile(filePath);
+    return _sendMedia(
+      chatId,
+      td.InputMessageVideo(
+        video: td.InputVideo(
+          video: td.InputFileLocal(path: filePath.trim()),
+          startTimestamp: 0,
+          duration: 0,
+          width: 0,
+          height: 0,
+          supportsStreaming: true,
+        ),
+        caption: _caption(caption),
+        showCaptionAboveMedia: false,
+        selfDestructType: null,
+        hasSpoiler: false,
+      ),
+    );
+  }
+
+  /// Sends a music/audio file using Telegram's audio message type.
+  Future<Map<String, dynamic>> sendTelegramAudio(
+    int chatId,
+    String filePath, {
+    String? title,
+    String performer = '',
+    String? caption,
+  }) async {
+    _validateLocalFile(filePath);
+    final fileName = filePath.split(Platform.pathSeparator).last;
+    final inferredTitle = fileName.contains('.')
+        ? fileName.substring(0, fileName.lastIndexOf('.'))
+        : fileName;
+    return _sendMedia(
+      chatId,
+      td.InputMessageAudio(
+        audio: td.InputFileLocal(path: filePath.trim()),
+        duration: 0,
+        title: (title?.trim().isNotEmpty ?? false) ? title!.trim() : inferredTitle,
+        performer: performer.trim(),
+        caption: _caption(caption),
+      ),
+    );
+  }
+
+  /// Sends an audio recording as a Telegram voice note.
+  /// Telegram accepts Opus/OGG, MP3 and M4A voice-note files.
+  Future<Map<String, dynamic>> sendTelegramVoiceNote(
+    int chatId,
+    String filePath, {
+    int durationSeconds = 0,
+    String waveform = '',
+    String? caption,
+  }) async {
+    _validateLocalFile(filePath);
+    return _sendMedia(
+      chatId,
+      td.InputMessageVoiceNote(
+        voiceNote: td.InputFileLocal(path: filePath.trim()),
+        duration: durationSeconds,
+        waveform: waveform,
+        caption: _caption(caption),
+      ),
+    );
+  }
+
+  /// Sends any other local file as a Telegram document.
+  Future<Map<String, dynamic>> sendTelegramDocument(
+    int chatId,
+    String filePath, {
+    String? caption,
+  }) async {
+    _validateLocalFile(filePath);
+    return _sendMedia(
+      chatId,
+      td.InputMessageDocument(
+        document: td.InputFileLocal(path: filePath.trim()),
+        disableContentTypeDetection: false,
+        caption: _caption(caption),
+      ),
+    );
+  }
+
+  /// Edits a text message. TDLib enforces ownership and chat permissions.
+  Future<Map<String, dynamic>> editTextMessage(
+    int chatId,
+    int messageId,
+    String text,
+  ) async {
+    final value = text.trim();
+    if (value.isEmpty) {
+      throw ArgumentError.value(text, 'text', 'must not be empty');
+    }
+    final message = await _requireAuthorizedClient().api.editMessageText(
+      chatId: chatId,
+      messageId: messageId,
+      inputMessageContent: td.InputMessageText(
+        text: td.FormattedText(text: value, entities: const []),
+        clearDraft: false,
+      ),
+    );
+    return message.toJson();
+  }
+
+  /// Deletes messages according to Telegram's own permission checks.
+  Future<void> deleteTelegramMessages(
+    int chatId,
+    List<int> messageIds, {
+    bool revoke = true,
+  }) async {
+    if (messageIds.isEmpty) return;
+    await _requireAuthorizedClient().api.deleteMessages(
+      chatId: chatId,
+      messageIds: messageIds,
+      revoke: revoke,
+    );
+  }
+
+  /// Forwards messages between Telegram chats using TDLib.
+  ///
+  /// TDLib requires message IDs in strictly increasing order and limits each
+  /// request to 100 messages. The original sender is preserved by default.
+  Future<List<Map<String, dynamic>>> forwardTelegramMessages({
+    required int fromChatId,
+    required int toChatId,
+    required List<int> messageIds,
+    bool sendCopy = false,
+    bool removeCaption = false,
+  }) async {
+    final ids = messageIds.toSet().toList()..sort();
+    if (ids.isEmpty) return const [];
+    if (ids.length > 100) {
+      throw ArgumentError.value(
+        ids.length,
+        'messageIds',
+        'at most 100 messages can be forwarded at once',
+      );
+    }
+    final result = await _requireAuthorizedClient().api.forwardMessages(
+      chatId: toChatId,
+      fromChatId: fromChatId,
+      messageIds: ids,
+      sendCopy: sendCopy,
+      removeCaption: removeCaption,
+    );
+    return result.messages
+        .map((message) => message.toJson())
+        .toList(growable: false);
+  }
+
+  /// Adds a standard emoji reaction to a Telegram message.
+  Future<void> addTelegramReaction(
+    int chatId,
+    int messageId,
+    String emoji,
+  ) async {
+    final value = emoji.trim();
+    if (value.isEmpty) {
+      throw ArgumentError.value(emoji, 'emoji', 'must not be empty');
+    }
+    await _requireAuthorizedClient().api.addMessageReaction(
+      chatId: chatId,
+      messageId: messageId,
+      reactionType: td.ReactionTypeEmoji(emoji: value),
+      isBig: false,
+      updateRecentReactions: true,
+    );
+  }
+
+  /// Removes the current account's selected standard emoji reaction.
+  Future<void> removeTelegramReaction(
+    int chatId,
+    int messageId,
+    String emoji,
+  ) async {
+    final value = emoji.trim();
+    if (value.isEmpty) {
+      throw ArgumentError.value(emoji, 'emoji', 'must not be empty');
+    }
+    await _requireAuthorizedClient().api.removeMessageReaction(
+      chatId: chatId,
+      messageId: messageId,
+      reactionType: td.ReactionTypeEmoji(emoji: value),
+    );
   }
 
   td.TdClient _requireAuthorizedClient() {
