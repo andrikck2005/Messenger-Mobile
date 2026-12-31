@@ -396,9 +396,31 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
  Future<void> _send() async {final text=_messageController.text.trim();if(text.isEmpty||_sending)return;setState(()=>_sending=true);try{await _telegram.sendTextMessage(widget.chatId,text,replyToMessageId:_replyToMessageId);_messageController.clear();if(mounted)setState(() {_replyToMessageId=null;_replyToText=null;});await _refreshHistory();}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_sending=false);}}
  Future<void> _pickAndSendDocument() async {
   if (_sending) return;
+  final kind = await showModalBottomSheet<String>(
+   context: context,
+   builder: (sheetContext) => SafeArea(
+    child: Column(
+     mainAxisSize: MainAxisSize.min,
+     children: [
+      ListTile(leading: const Icon(Icons.photo_outlined), title: const Text('Фото'), onTap: () => Navigator.pop(sheetContext, 'photo')),
+      ListTile(leading: const Icon(Icons.videocam_outlined), title: const Text('Видео'), onTap: () => Navigator.pop(sheetContext, 'video')),
+      ListTile(leading: const Icon(Icons.audiotrack_rounded), title: const Text('Аудиофайл'), onTap: () => Navigator.pop(sheetContext, 'audio')),
+      ListTile(leading: const Icon(Icons.mic_none_rounded), title: const Text('Голосовое сообщение'), onTap: () => Navigator.pop(sheetContext, 'voice')),
+      ListTile(leading: const Icon(Icons.attach_file_rounded), title: const Text('Другой файл'), onTap: () => Navigator.pop(sheetContext, 'document')),
+     ],
+    ),
+   ),
+  );
+  if (!mounted || kind == null) return;
   try {
+   final pickerType = switch (kind) {
+    'photo' => FileType.image,
+    'video' => FileType.video,
+    'audio' || 'voice' => FileType.audio,
+    _ => FileType.any,
+   };
    final result = await FilePicker.platform.pickFiles(
-    type: FileType.any,
+    type: pickerType,
     allowMultiple: false,
     withData: false,
   );
@@ -409,7 +431,18 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
     return;
    }
    setState(() => _sending = true);
-   await _telegram.sendTelegramDocument(widget.chatId, path);
+   switch (kind) {
+    case 'photo':
+     await _telegram.sendTelegramPhoto(widget.chatId, path);
+    case 'video':
+     await _telegram.sendTelegramVideo(widget.chatId, path);
+    case 'audio':
+     await _telegram.sendTelegramAudio(widget.chatId, path);
+    case 'voice':
+     await _telegram.sendTelegramVoiceNote(widget.chatId, path);
+    default:
+     await _telegram.sendTelegramDocument(widget.chatId, path);
+   }
    await _refreshHistory();
   } catch (error) {
    if (mounted) setState(() => _error = error.toString());
