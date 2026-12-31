@@ -243,28 +243,139 @@ class TelegramClient {
     return message.toJson();
   }
 
-  /// Sends a local file as a Telegram document.
-  /// The file must remain available until TDLib finishes uploading it.
+  td.FormattedText? _caption(String? value) {
+    final text = value?.trim() ?? '';
+    return text.isEmpty ? null : td.FormattedText(text: text, entities: const []);
+  }
+
+  void _validateLocalFile(String filePath) {
+    final path = filePath.trim();
+    if (path.isEmpty || !File(path).existsSync()) {
+      throw ArgumentError.value(filePath, 'filePath', 'file does not exist');
+    }
+  }
+
+  Future<Map<String, dynamic>> _sendMedia(
+    int chatId,
+    td.InputMessageContent content,
+  ) async {
+    final message = await _requireAuthorizedClient().api.sendMessage(
+      chatId: chatId,
+      inputMessageContent: content,
+    );
+    return message.toJson();
+  }
+
+  /// Sends an image using Telegram's photo message type.
+  Future<Map<String, dynamic>> sendTelegramPhoto(
+    int chatId,
+    String filePath, {
+    String? caption,
+  }) async {
+    _validateLocalFile(filePath);
+    return _sendMedia(
+      chatId,
+      td.InputMessagePhoto(
+        photo: td.InputFileLocal(path: filePath.trim()),
+        thumbnail: null,
+        addedStickerFileIds: const [],
+        width: 0,
+        height: 0,
+        caption: _caption(caption),
+        showCaptionAboveMedia: false,
+        selfDestructType: null,
+        hasSpoiler: false,
+      ),
+    );
+  }
+
+  /// Sends a video using Telegram's native video message type.
+  Future<Map<String, dynamic>> sendTelegramVideo(
+    int chatId,
+    String filePath, {
+    String? caption,
+  }) async {
+    _validateLocalFile(filePath);
+    return _sendMedia(
+      chatId,
+      td.InputMessageVideo(
+        video: td.InputVideo(
+          video: td.InputFileLocal(path: filePath.trim()),
+          startTimestamp: 0,
+          duration: 0,
+          width: 0,
+          height: 0,
+          supportsStreaming: true,
+        ),
+        caption: _caption(caption),
+        showCaptionAboveMedia: false,
+        selfDestructType: null,
+        hasSpoiler: false,
+      ),
+    );
+  }
+
+  /// Sends a music/audio file using Telegram's audio message type.
+  Future<Map<String, dynamic>> sendTelegramAudio(
+    int chatId,
+    String filePath, {
+    String? title,
+    String performer = '',
+    String? caption,
+  }) async {
+    _validateLocalFile(filePath);
+    final fileName = filePath.split(Platform.pathSeparator).last;
+    final inferredTitle = fileName.contains('.')
+        ? fileName.substring(0, fileName.lastIndexOf('.'))
+        : fileName;
+    return _sendMedia(
+      chatId,
+      td.InputMessageAudio(
+        audio: td.InputFileLocal(path: filePath.trim()),
+        duration: 0,
+        title: (title?.trim().isNotEmpty ?? false) ? title!.trim() : inferredTitle,
+        performer: performer.trim(),
+        caption: _caption(caption),
+      ),
+    );
+  }
+
+  /// Sends an audio recording as a Telegram voice note.
+  /// Telegram accepts Opus/OGG, MP3 and M4A voice-note files.
+  Future<Map<String, dynamic>> sendTelegramVoiceNote(
+    int chatId,
+    String filePath, {
+    int durationSeconds = 0,
+    String waveform = '',
+    String? caption,
+  }) async {
+    _validateLocalFile(filePath);
+    return _sendMedia(
+      chatId,
+      td.InputMessageVoiceNote(
+        voiceNote: td.InputFileLocal(path: filePath.trim()),
+        duration: durationSeconds,
+        waveform: waveform,
+        caption: _caption(caption),
+      ),
+    );
+  }
+
+  /// Sends any other local file as a Telegram document.
   Future<Map<String, dynamic>> sendTelegramDocument(
     int chatId,
     String filePath, {
     String? caption,
   }) async {
-    final path = filePath.trim();
-    if (path.isEmpty || !File(path).existsSync()) {
-      throw ArgumentError.value(filePath, 'filePath', 'file does not exist');
-    }
-    final message = await _requireAuthorizedClient().api.sendMessage(
-      chatId: chatId,
-      inputMessageContent: td.InputMessageDocument(
-        document: td.InputFileLocal(path: path),
+    _validateLocalFile(filePath);
+    return _sendMedia(
+      chatId,
+      td.InputMessageDocument(
+        document: td.InputFileLocal(path: filePath.trim()),
         disableContentTypeDetection: false,
-        caption: caption == null || caption.trim().isEmpty
-            ? null
-            : td.FormattedText(text: caption.trim(), entities: const []),
+        caption: _caption(caption),
       ),
     );
-    return message.toJson();
   }
 
   /// Edits a text message. TDLib enforces ownership and chat permissions.
