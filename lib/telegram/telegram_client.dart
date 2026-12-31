@@ -276,11 +276,13 @@ class TelegramClient {
     return _sendMedia(
       chatId,
       td.InputMessagePhoto(
-        photo: td.InputFileLocal(path: filePath.trim()),
-        thumbnail: null,
-        addedStickerFileIds: const [],
-        width: 0,
-        height: 0,
+        photo: td.InputPhoto(
+          photo: td.InputFileLocal(path: filePath.trim()),
+          thumbnail: null,
+          addedStickerFileIds: const [],
+          width: 0,
+          height: 0,
+        ),
         caption: _caption(caption),
         showCaptionAboveMedia: false,
         selfDestructType: null,
@@ -331,10 +333,13 @@ class TelegramClient {
     return _sendMedia(
       chatId,
       td.InputMessageAudio(
-        audio: td.InputFileLocal(path: filePath.trim()),
-        duration: 0,
-        title: (title?.trim().isNotEmpty ?? false) ? title!.trim() : inferredTitle,
+        audio: td.InputAudio(
+          audio: td.InputFileLocal(path: filePath.trim()),
+          albumCoverThumbnail: null,
+          duration: 0,
+          title: (title?.trim().isNotEmpty ?? false) ? title!.trim() : inferredTitle,
         performer: performer.trim(),
+        ),
         caption: _caption(caption),
       ),
     );
@@ -353,9 +358,11 @@ class TelegramClient {
     return _sendMedia(
       chatId,
       td.InputMessageVoiceNote(
-        voiceNote: td.InputFileLocal(path: filePath.trim()),
-        duration: durationSeconds,
-        waveform: waveform,
+        voiceNote: td.InputVoiceNote(
+          voiceNote: td.InputFileLocal(path: filePath.trim()),
+          duration: durationSeconds,
+          waveform: waveform,
+        ),
         caption: _caption(caption),
       ),
     );
@@ -371,8 +378,11 @@ class TelegramClient {
     return _sendMedia(
       chatId,
       td.InputMessageDocument(
-        document: td.InputFileLocal(path: filePath.trim()),
-        disableContentTypeDetection: false,
+        document: td.InputDocument(
+          document: td.InputFileLocal(path: filePath.trim()),
+          thumbnail: null,
+          disableContentTypeDetection: false,
+        ),
         caption: _caption(caption),
       ),
     );
