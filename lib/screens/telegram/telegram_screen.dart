@@ -847,3 +847,4 @@ class _TelegramChatScreenState extends State<TelegramChatScreen> {
    ),
   );
  }
+}
