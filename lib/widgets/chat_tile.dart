@@ -29,7 +29,7 @@ class ChatTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final subtle = AppTheme.subtleText(context);
     final compact = context.watch<Session>().compactChats;
-    final api = context.read<ApiClient>();
+    final api = chat.isTelegram ? null : context.read<ApiClient>();
     final hasUnread = chat.unreadCount > 0;
     final hasDraft = draft?.trim().isNotEmpty == true;
     final preview = hasDraft ? draft!.trim() : (chat.lastMessage ?? 'Нет сообщений');
@@ -61,7 +61,7 @@ class ChatTile extends StatelessWidget {
                 name: chat.title,
                 // Сервер хранит относительный путь /uploads/... — без этого
                 // Image.network не мог загрузить аватар в списке чатов.
-                imageUrl: chat.isTelegram ? chat.avatarUrl : api.mediaUrl(chat.avatarUrl),
+                imageUrl: chat.isTelegram ? chat.avatarUrl : api!.mediaUrl(chat.avatarUrl),
                 size: compact ? 44 : 54,
                 online: online,
                 showOnline: chat.isPrivate && chat.peerId != null,
