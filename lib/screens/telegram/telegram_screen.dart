@@ -9,6 +9,9 @@ import 'package:tdlib/tdlib.dart' as td;
 
 import '../../telegram/telegram_client.dart';
 import '../../telegram/telegram_message_adapter.dart';
+import '../../telegram/telegram_chat_adapter.dart';
+import '../../models/chat.dart';
+import '../../widgets/chat_tile.dart';
 import '../../telegram/telegram_user_adapter.dart';
 import 'telegram_user_profile_screen.dart';
 import '../../widgets/app_avatar.dart';
@@ -35,7 +38,7 @@ class _TelegramScreenState extends State<TelegramScreen> {
   bool _initializing = true;
   bool _busy = false;
   String? _error;
-  List<Map<String, dynamic>> _chats = const [];
+  List<Chat> _chats = const [];
 
   @override
   void initState() {
@@ -89,7 +92,8 @@ class _TelegramScreenState extends State<TelegramScreen> {
   Future<void> _loadChats() async {
     if (!_telegram.isAuthorized) return;
     try {
-      final chats = await _telegram.loadChats();
+      final rawChats = await _telegram.loadChats();
+      final chats = await TelegramChatAdapter(_telegram).adaptChats(rawChats);
       if (!mounted) return;
       setState(() => _chats = chats);
     } catch (error) {
@@ -207,7 +211,7 @@ class _TelegramScreenState extends State<TelegramScreen> {
     final ready = _authorizationState is td.AuthorizationStateReady;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Telegram'),
+        title: const Text('Чаты'),
         actions: [
           if (ready)
             IconButton(
@@ -307,43 +311,27 @@ class _TelegramScreenState extends State<TelegramScreen> {
       onRefresh: _loadChats,
       child: _chats.isEmpty
           ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               children: const [
                 SizedBox(height: 180),
                 Center(child: Text('Пока нет загруженных чатов')),
               ],
             )
-          : ListView.separated(
+          : ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 20),
               itemCount: _chats.length,
-              separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
               itemBuilder: (context, index) {
                 final chat = _chats[index];
-                final title = chat['title']?.toString() ?? 'Telegram';
-                final id = (chat['id'] as num?)?.toInt();
-                final unread = ((chat['unreadCount'] ?? chat['unread_count']) as num?)?.toInt() ?? 0;
-                final lastValue = chat['lastMessage'] ?? chat['last_message'];
-                final last = lastValue is Map
-                    ? Map<String, dynamic>.from(lastValue)
-                    : null;
-                if (id == null) return const SizedBox.shrink();
-                return ListTile(
-                  leading: CircleAvatar(
-                    child: Text(title.isEmpty ? 'T' : title.substring(0, 1).toUpperCase()),
-                  ),
-                  title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(
-                    _lastMessageText(last),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: unread > 0
-                      ? CircleAvatar(
-                          radius: 11,
-                          child: Text('$unread', style: const TextStyle(fontSize: 10)),
-                        )
-                      : null,
+                return ChatTile(
+                  chat: chat,
+                  online: false,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => TelegramChatScreen(chatId: id, title: title),
+                      builder: (_) => TelegramChatScreen(
+                        chatId: chat.id,
+                        title: chat.title,
+                      ),
                     ),
                   ),
                 );
