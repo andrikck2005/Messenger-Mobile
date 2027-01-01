@@ -6,9 +6,7 @@ import 'core/app_keys.dart';
 import 'core/designs.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
-import 'screens/auth/auth_screen.dart';
-import 'screens/banned_screen.dart';
-import 'screens/home/home_shell.dart';
+import 'screens/telegram/telegram_screen.dart';
 
 class MessengerApp extends StatelessWidget {
   const MessengerApp({super.key});
@@ -54,17 +52,8 @@ class MessengerApp extends StatelessWidget {
           ),
         );
       },
-      // Ключ по активному аккаунту: при мгновенном переключении всё дерево
-      // вкладок пересоздаётся и не показывает данные прежнего пользователя.
-      home: session.isLoggedIn
-          ? (session.isBanned
-              ? const BannedScreen()
-              : HomeShell(
-                  key: ValueKey<String>(
-                    session.activeAccountId ?? '${session.userId}',
-                  ),
-                ))
-          : const AuthScreen(),
+      // Telegram is the only account provider in this app mode.
+      home: const TelegramScreen(),
     );
   }
 }
