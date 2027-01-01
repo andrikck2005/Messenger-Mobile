@@ -443,8 +443,17 @@ class ApiClient {
 
   Future<List<Chat>> getChats() async {
     final data = await _requestJson('GET', '/api/chats');
-    final map = Map<String, dynamic>.from(data as Map);
-    return _list(map['chats']).map(Chat.fromJson).toList();
+
+    // Older/self-hosted API deployments may return an empty body or a bare
+    // list instead of the usual {"chats": [...]} envelope. Opening a chat
+    // must not crash while refreshing its metadata in either case.
+    if (data is List) {
+      return _list(data).map(Chat.fromJson).toList();
+    }
+    if (data is! Map) return const <Chat>[];
+
+    final rawChats = data['chats'];
+    return _list(rawChats).map(Chat.fromJson).toList();
   }
 
   /// Поиск по всей истории: сервер возвращает чаты с фрагментами сообщений.
