@@ -39,6 +39,9 @@ class _TelegramScreenState extends State<TelegramScreen> {
   bool _busy = false;
   String? _error;
   List<Chat> _chats = const [];
+  final _searchController = TextEditingController();
+  bool _searching = false;
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -203,6 +206,7 @@ class _TelegramScreenState extends State<TelegramScreen> {
     _passwordController.dispose();
     _firstNameController.dispose();
     _lastNameController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -211,14 +215,10 @@ class _TelegramScreenState extends State<TelegramScreen> {
     final ready = _authorizationState is td.AuthorizationStateReady;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Чаты'),
+        title: _searching ? TextField(controller: _searchController, autofocus: true, textInputAction: TextInputAction.search, decoration: const InputDecoration(hintText: 'Поиск по чатам', border: InputBorder.none), onChanged: (value) => setState(() => _searchQuery = value.trim())) : const Text('Чаты'),
         actions: [
-          if (ready)
-            IconButton(
-              tooltip: 'Обновить чаты',
-              onPressed: _loadChats,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
+          if (ready) IconButton(tooltip: _searching ? 'Закрыть поиск' : 'Поиск', onPressed: () => setState(() { _searching = !_searching; _searchQuery = ''; _searchController.clear(); }), icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded)),
+          if (ready && !_searching) IconButton(tooltip: 'Обновить чаты', onPressed: _loadChats, icon: const Icon(Icons.refresh_rounded)),
         ],
       ),
       body: _initializing
@@ -307,9 +307,11 @@ class _TelegramScreenState extends State<TelegramScreen> {
   Widget _buildConnected() => _buildChats();
 
   Widget _buildChats() {
+    final query = _searchQuery.toLowerCase();
+    final visibleChats = query.isEmpty ? _chats : _chats.where((chat) => chat.title.toLowerCase().contains(query) || (chat.lastMessage ?? '').toLowerCase().contains(query)).toList(growable: false);
     return RefreshIndicator(
       onRefresh: _loadChats,
-      child: _chats.isEmpty
+      child: visibleChats.isEmpty
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: const [
@@ -320,9 +322,9 @@ class _TelegramScreenState extends State<TelegramScreen> {
           : ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 20),
-              itemCount: _chats.length,
+              itemCount: visibleChats.length,
               itemBuilder: (context, index) {
-                final chat = _chats[index];
+                final chat = visibleChats[index];
                 return ChatTile(
                   chat: chat,
                   online: false,
